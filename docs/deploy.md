@@ -9,7 +9,7 @@ vercel link
 vercel deploy --prod
 ```
 
-Note the production `*.vercel.app` URL. Below it is called `<APP_URL>` (no trailing slash).
+Use the stable project domain (Vercel dashboard -> Domains, e.g. `https://<project>.vercel.app`), not the per-deployment URL that `vercel deploy --prod` prints. Below it is called `<APP_URL>` (no trailing slash). `APP_URL` and the Hardcover redirect URL must both use this domain, because the OAuth redirect and the logout Origin check are exact-match.
 
 ## 2. Register the Hardcover app
 
@@ -50,10 +50,7 @@ Environment variable changes only apply to new deployments.
 
 ## Local development
 
-Copy `.env.example` to `.env.local` and run `npm run dev`.
-
-- `/demo` works without any secrets.
-- `/stack` needs either the OAuth variables or `HARDCOVER_DEV_TOKEN` (development only).
+See [Running locally](../README.md#running-locally) in the README.
 
 ## Production smoke test
 
