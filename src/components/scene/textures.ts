@@ -19,23 +19,33 @@ function truncate(text: string, max: number, font: string, measure: Measure): st
   return chars.join('').trimEnd() + '…';
 }
 
+// Title size never exceeds what a 180-unit-tall spine gets, so thick books keep normal-sized text.
+const MAX_FONT = 180 * 0.52;
+// Room for a title line, a gap and an author line at MAX_FONT, with margins.
+const STACK_HEIGHT = MAX_FONT * 2.6;
+const STACK_GAP = 0.35;
+
 export function fitSpineText(p: { title: string; author: string; width: number; height: number; measure: Measure }): {
   title: string;
   author: string;
   fontSize: number;
   authorFontSize: number;
+  /** Title on its own line above the author (very thick spines). */
+  stacked: boolean;
 } {
   const { width, height, measure } = p;
+  const stacked = height >= STACK_HEIGHT && p.author !== '';
   const fit = (fs: number) => {
     const font = authorFont(fs * 0.78);
+    if (stacked) return { author: truncate(p.author, width - 96, font, measure), space: width - 96 };
     const author = p.author ? truncate(p.author, width * 0.4, font, measure) : '';
     const space = author ? width - 96 - measure(author, font) - 40 : width - 96;
     return { author, space };
   };
 
-  let fontSize = height * 0.52;
+  let fontSize = Math.min(height * 0.52, MAX_FONT);
   let f = fit(fontSize);
-  const minSize = Math.max(9, height * 0.3);
+  const minSize = Math.max(9, Math.min(height, 180) * 0.3);
   while (measure(p.title, titleFont(fontSize)) > f.space && fontSize > minSize) {
     fontSize *= 0.92;
     f = fit(fontSize);
@@ -45,6 +55,7 @@ export function fitSpineText(p: { title: string; author: string; width: number; 
     author: f.author,
     fontSize,
     authorFontSize: fontSize * 0.78,
+    stacked,
   };
 }
 
@@ -55,20 +66,45 @@ function luminance(hex: string): number {
 
 const inkFor = (bg: string) => (luminance(bg) > 0.55 ? '#1d1d1d' : '#f8f3e8');
 
-/** Canvas height for a spine canvas `width` px wide (narrower canvases scale uniformly from 1024). */
-export function spineHeight(b: StackBook, width = SPINE_WIDTH): number {
-  const h = Math.max(24, Math.min(180, Math.round((SPINE_WIDTH * b.dims.thickness) / b.dims.length)));
-  return Math.max(1, Math.round((h * width) / SPINE_WIDTH));
+// Pixel budget of a full-width (1024) spine canvas; narrower canvases get it scaled by width².
+const SPINE_PIXELS = SPINE_WIDTH * 180;
+
+/** Spine canvas with the face's true aspect: `maxWidth` px wide, or narrower for thick books so it stays within the pixel budget. */
+export function spineCanvasSize(b: Pick<StackBook, 'dims'>, maxWidth = SPINE_WIDTH): { width: number; height: number } {
+  const aspect = b.dims.thickness / b.dims.length;
+  const budget = SPINE_PIXELS * (maxWidth / SPINE_WIDTH) ** 2;
+  const width = Math.min(maxWidth, Math.floor(Math.sqrt(budget / aspect)));
+  return { width, height: Math.max(1, Math.round(width * aspect)) };
 }
 
-export function drawSpine(canvas: HTMLCanvasElement, book: StackBook, colour: string): void {
+/** Height in 1024-wide layout units of the spine drawn on a detailed canvas at most `maxWidth` px wide. */
+export function spineLayoutHeight(b: StackBook, maxWidth = SPINE_WIDTH): number {
+  const { width, height } = spineCanvasSize(b, maxWidth);
+  return (height * SPINE_WIDTH) / width;
+}
+
+// Tallest strip (layout units) of a thick spine an atlas cell holds: the text block plus plain margins.
+const SPINE_BAND = 320;
+
+/** Height (layout units) of the central strip of a spine `layoutHeight` tall that an atlas cell stores; rows beyond it are plain. */
+export function spineBand(layoutHeight: number): number {
+  return Math.min(layoutHeight, SPINE_BAND);
+}
+
+/**
+ * Without `view`, the canvas has the spine's own aspect. With it (atlas cells), the spine is laid out `height` units tall and
+ * the central `band` units are stretched to fill the canvas.
+ */
+export function drawSpine(canvas: HTMLCanvasElement, book: StackBook, colour: string, view?: { height: number; band: number }): void {
   const g = canvas.getContext('2d');
   if (!g) return;
   // Lay out in 1024-wide units so narrow (mobile) canvases keep the same text fit.
   const scale = canvas.width / SPINE_WIDTH;
   const W = SPINE_WIDTH;
-  const H = canvas.height / scale;
-  g.setTransform(scale, 0, 0, scale, 0, 0);
+  const H = view?.height ?? canvas.height / scale;
+  const band = view?.band ?? H;
+  const sy = canvas.height / band;
+  g.setTransform(scale, 0, 0, sy, 0, (-(H - band) / 2) * sy);
   g.fillStyle = colour;
   g.fillRect(0, 0, W, H);
   g.fillStyle = 'rgba(0,0,0,.2)';
@@ -84,6 +120,14 @@ export function drawSpine(canvas: HTMLCanvasElement, book: StackBook, colour: st
   g.textBaseline = 'middle';
   g.font = titleFont(fit.fontSize);
   g.textAlign = 'left';
+  if (fit.stacked) {
+    const block = fit.fontSize * (1 + STACK_GAP) + fit.authorFontSize;
+    const top = (H - block) / 2;
+    g.fillText(fit.title, 48, top + fit.fontSize / 2);
+    g.font = authorFont(fit.authorFontSize);
+    g.fillText(fit.author, 48, top + block - fit.authorFontSize / 2);
+    return;
+  }
   g.fillText(fit.title, 48, H / 2 + 1);
   if (fit.author) {
     g.font = authorFont(fit.authorFontSize);
@@ -114,7 +158,8 @@ export function typographicCover(book: StackBook): HTMLCanvasElement {
   const c = document.createElement('canvas');
   c.width = 256;
   c.height = 384;
-  const g = c.getContext('2d');
+  // Software-backed: it is only drawn into other canvases or read back, both of which stall on a GPU canvas.
+  const g = c.getContext('2d', { willReadFrequently: true });
   if (!g) return c;
   const bg = paletteColour(book, 'cover', new Map());
   const fg = inkFor(bg);
@@ -137,12 +182,13 @@ export function typographicCover(book: StackBook): HTMLCanvasElement {
 export function drawCover(canvas: HTMLCanvasElement, book: StackBook, image: HTMLImageElement | null): void {
   const g = canvas.getContext('2d');
   if (!g) return;
+  const { width: w, height: h } = canvas;
   g.save();
-  g.clearRect(0, 0, COVER_W, COVER_H);
+  g.clearRect(0, 0, w, h);
   // Rotated so the cover's left edge (its spine) faces the stack's spine side (+z).
-  g.translate(0, COVER_H);
+  g.translate(0, h);
   g.rotate(-Math.PI / 2);
-  g.drawImage(image ?? typographicCover(book), 0, 0, COVER_H, COVER_W);
+  g.drawImage(image ?? typographicCover(book), 0, 0, h, w);
   g.restore();
 }
 

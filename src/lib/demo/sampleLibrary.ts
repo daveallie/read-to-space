@@ -153,3 +153,35 @@ export function sampleLibrary(today: Today): Library {
   const iso = `${today.year}-${String(today.month).padStart(2, '0')}-${String(today.day).padStart(2, '0')}`;
   return { userId: 0, username: 'demo', fetchedAt: iso, books };
 }
+
+/** Each book `factor` times over, with distinct ids and bookIds (for exercising large libraries). */
+export function scaleLibrary(library: Library, factor: number): Library {
+  const books = library.books.flatMap((b) =>
+    Array.from({ length: factor }, (_, k) => (k === 0 ? b : { ...b, id: `${b.id}#${k}`, bookId: b.bookId + k * 1_000_000 })),
+  );
+  return { ...library, books };
+}
+
+/** Adds one very thick (4000-page) book on top of the newest stack, for checking spine aspect. */
+export function withThickBook(library: Library): Library {
+  const id = 'thick:1';
+  const book: StackBook = {
+    id,
+    bookId: 9_999_999,
+    title: 'Worm',
+    author: 'Wildbow',
+    slug: 'worm',
+    pages: 4000,
+    pagesEstimated: false,
+    format: 'paperback',
+    sizing: 'paperback',
+    dims: bookDimensions(4000, 'paperback', id),
+    coverUrl: null,
+    finish: library.books.at(-1)?.finish ?? { year: null, month: null, day: null, precision: 'none' },
+    series: null,
+    genre: null,
+    readIndex: 1,
+    readCount: 1,
+  };
+  return { ...library, books: [...library.books, book] };
+}

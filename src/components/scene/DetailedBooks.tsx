@@ -8,7 +8,7 @@ import { bookPointerHandlers } from './bookPointer';
 import { useBooks } from './InstancedBooks';
 import { pickNear, viewTest, type NearCandidate } from './nearSet';
 import { TextureCache } from './textureCache';
-import { averageColour, COVER_H, COVER_W, drawCover, drawEnd, drawSpine, END_H, END_W, loadCover, SPINE_WIDTH, spineHeight } from './textures';
+import { averageColour, COVER_H, COVER_W, drawCover, drawEnd, drawSpine, END_H, END_W, loadCover, SPINE_WIDTH, spineCanvasSize } from './textures';
 
 const PICK_MS = 200;
 const NEW_PER_PICK = 20;
@@ -45,7 +45,8 @@ function texture(c: HTMLCanvasElement, anisotropy: number): CanvasTexture {
 }
 
 export function createTextures(book: StackBook, colour: string, anisotropy: number, spineWidth: number): BookTextures {
-  const spineCanvas = canvas(spineWidth, spineHeight(book, spineWidth));
+  const size = spineCanvasSize(book, spineWidth);
+  const spineCanvas = canvas(size.width, size.height);
   drawSpine(spineCanvas, book, colour);
   const coverCanvas = canvas(COVER_W, COVER_H);
   drawCover(coverCanvas, book, null);

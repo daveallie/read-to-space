@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { sampleLibrary } from '@/lib/demo/sampleLibrary';
+import { sampleLibrary, scaleLibrary, withThickBook } from '@/lib/demo/sampleLibrary';
 
 const today = { year: 2026, month: 3, day: 14 };
 
@@ -37,5 +37,23 @@ describe('sampleLibrary', () => {
     expect(books.filter((b) => b.readCount === 2).length).toBeGreaterThanOrEqual(2);
     expect(new Set(books.map((b) => b.format)).size).toBeGreaterThan(2);
     expect(new Set(books.map((b) => b.id)).size).toBe(books.length);
+  });
+});
+
+describe('demo variants', () => {
+  test('scaleLibrary repeats each book in place with distinct ids and bookIds', () => {
+    const base = sampleLibrary(today);
+    const { books } = scaleLibrary(base, 3);
+    expect(books).toHaveLength(base.books.length * 3);
+    expect(new Set(books.map((b) => b.id)).size).toBe(books.length);
+    expect(new Set(books.map((b) => b.bookId)).size).toBe(new Set(base.books.map((b) => b.bookId)).size * 3);
+    expect(books.slice(0, 3).map((b) => b.title)).toEqual(Array(3).fill(base.books[0].title));
+  });
+
+  test('withThickBook adds a 4000-page book on top', () => {
+    const { books } = withThickBook(sampleLibrary(today));
+    const thick = books.at(-1)!;
+    expect(thick.pages).toBe(4000);
+    expect(thick.dims.thickness).toBeGreaterThan(0.2);
   });
 });

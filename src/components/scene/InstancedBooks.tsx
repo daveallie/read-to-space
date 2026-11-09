@@ -1,7 +1,7 @@
 'use client';
 
-import { useFrame } from '@react-three/fiber';
-import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useFrame, useThree } from '@react-three/fiber';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import {
   BoxGeometry,
   Color,
@@ -19,9 +19,15 @@ import { seriesColours, type ColourMode } from '@/lib/domain/colour';
 import type { Placement } from '@/lib/domain/stacks';
 import type { StackBook } from '@/lib/domain/types';
 import { poseAt, StackMotion } from './animation';
+import { COARSE_ATLAS, DESKTOP_ATLAS, planAtlas } from './atlasLayout';
+import { atlasAttributes, atlasUniforms, BookAtlas, FACE_KIND, patchAtlasShader, type AtlasUniforms } from './bookAtlas';
 import { bookPointerHandlers } from './bookPointer';
 import { paletteColour } from './colours';
 import type { SceneLayout } from './layout';
+import { viewTest } from './nearSet';
+import { paintRank } from './paintQueue';
+import { exposeTestHooks } from './testHooks';
+import { SPINE_WIDTH } from './textures';
 
 export interface BooksContextValue {
   books: StackBook[];
@@ -58,12 +64,15 @@ const EDGE = new Color('#f1e8d4');
 function bookGeometry(): BoxGeometry {
   const g = new BoxGeometry(1, 1, 1);
   g.setAttribute('aEdge', new Float32BufferAttribute(EDGE_FACES.flatMap((e) => [e, e, e, e]), 1));
+  g.setAttribute('aFace', new Float32BufferAttribute(FACE_KIND.flatMap((k) => [k, k, k, k]), 1));
+  g.setAttribute('aBookUv', g.getAttribute('uv'));
   return g;
 }
 
-function bookMaterial(): MeshStandardMaterial {
+function bookMaterial(atlas: AtlasUniforms): MeshStandardMaterial {
   const m = new MeshStandardMaterial({ roughness: 0.6 });
   m.onBeforeCompile = (shader) => {
+    patchAtlasShader(shader, atlas);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float aEdge;')
       .replace(
@@ -71,11 +80,13 @@ function bookMaterial(): MeshStandardMaterial {
         `#include <color_vertex>\n#ifdef USE_INSTANCING_COLOR\nvColor.rgb = mix(vColor.rgb, vec3(${EDGE.r.toFixed(4)}, ${EDGE.g.toFixed(4)}, ${EDGE.b.toFixed(4)}), aEdge);\n#endif`,
       );
   };
-  m.customProgramCacheKey = () => 'book-edges';
+  m.customProgramCacheKey = () => 'book-atlas';
   return m;
 }
 
 const HOVER_SLIDE = 0.045;
+const RANK_MS = 200;
+const PAINT_MS = 4;
 const PULL_EASE = 0.2;
 
 const copy = (p: Placement | undefined): Readonly<Placement> | null => (p ? { ...p } : null);
@@ -99,7 +110,13 @@ interface Props {
 export function InstancedBooks({ books, layout, colourMode, onSettled, children }: Props) {
   const meshRef = useRef<InstancedMesh | null>(null);
   const geometry = useMemo(() => bookGeometry(), []);
-  const material = useMemo(() => bookMaterial(), []);
+  const [uniforms] = useState(atlasUniforms);
+  const material = useMemo(() => bookMaterial(uniforms), [uniforms]);
+  const gl = useThree((s) => s.gl);
+  const camera = useThree((s) => s.camera);
+  const [coarse] = useState(() => window.matchMedia('(pointer: coarse)').matches);
+  const atlasRef = useRef<BookAtlas | null>(null);
+  const lastRank = useRef(-Infinity);
   const [motion] = useState(() => new StackMotion());
   const { poses, tweens } = motion;
   const hidden = useRef(new Set<string>());
@@ -156,6 +173,72 @@ export function InstancedBooks({ books, layout, colourMode, onSettled, children 
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
   }, [books, colourFor]);
 
+  const latestColour = useRef(colourFor);
+  useLayoutEffect(() => {
+    latestColour.current = colourFor;
+    atlasRef.current?.refreshSpines();
+  }, [colourFor]);
+
+  const applyCoverColour = useCallback(
+    (id: string, hex: string) => {
+      const i = bookIndex.get(id);
+      if (i === undefined) return;
+      const bookId = books[i].bookId;
+      coverColours.current.set(bookId, hex);
+      if (colourMode !== 'cover') return;
+      const mesh = meshRef.current;
+      books.forEach((b, j) => {
+        if (b.bookId !== bookId) return;
+        mesh?.setColorAt(j, _c.set(hex));
+        atlasRef.current?.refreshSpine(j);
+      });
+      if (mesh?.instanceColor) mesh.instanceColor.needsUpdate = true;
+    },
+    [books, bookIndex, colourMode],
+  );
+  const latestCoverColour = useRef(applyCoverColour);
+  useLayoutEffect(() => {
+    latestCoverColour.current = applyCoverColour;
+  }, [applyCoverColour]);
+
+  const atlasLayout = useMemo(() => {
+    const plan = planAtlas(books.length, coarse ? COARSE_ATLAS : DESKTOP_ATLAS);
+    return { plan, attributes: atlasAttributes(plan, books.length) };
+  }, [books.length, coarse]);
+
+  useLayoutEffect(() => {
+    const { spineRect, coverRect, page, spineBand } = atlasLayout.attributes;
+    geometry.setAttribute('aSpineRect', spineRect);
+    geometry.setAttribute('aCoverRect', coverRect);
+    geometry.setAttribute('aAtlasPage', page);
+    geometry.setAttribute('aSpineBand', spineBand);
+  }, [geometry, atlasLayout]);
+
+  useEffect(() => {
+    const atlas = new BookAtlas({
+      renderer: gl,
+      books,
+      ...atlasLayout,
+      detailSpineWidth: coarse ? SPINE_WIDTH / 2 : SPINE_WIDTH,
+      colourOf: (i) => latestColour.current(books[i]),
+      onCoverColour: (i, hex) => latestCoverColour.current(books[i].id, hex),
+    });
+    atlas.bind(uniforms);
+    atlasRef.current = atlas;
+    lastRank.current = -Infinity;
+    exposeTestHooks({ atlasStatus: () => atlas.status() });
+    return () => {
+      atlas.dispose();
+      atlasRef.current = null;
+      uniforms.uSpineAtlas.value = null;
+      uniforms.uCoverAtlas.value = null;
+    };
+  }, [gl, books, atlasLayout, coarse, uniforms]);
+
+  useEffect(() => {
+    lastRank.current = -Infinity;
+  }, [layout]);
+
   useLayoutEffect(() => {
     const mesh = meshRef.current;
     if (!mesh) return;
@@ -168,6 +251,23 @@ export function InstancedBooks({ books, layout, colourMode, onSettled, children 
   }, [books, shown]);
 
   useFrame(() => {
+    const atlas = atlasRef.current;
+    if (atlas && atlas.queue.size > 0) {
+      const now = performance.now();
+      if (now - lastRank.current >= RANK_MS) {
+        lastRank.current = now;
+        const inView = viewTest(camera);
+        const cam = camera.position;
+        atlas.queue.prioritise((i) => {
+          const p = layout.placements.get(books[i].id);
+          if (!p) return paintRank(null, 0);
+          const d2 = (p.x - cam.x) ** 2 + (p.y - cam.y) ** 2 + (p.z - cam.z) ** 2;
+          return paintRank(inView(p, d2), d2);
+        });
+      }
+    }
+    atlas?.paint(PAINT_MS);
+
     const mesh = meshRef.current;
     const { hoveredId, poppedId } = useUI.getState();
     const pulled = poppedId ? null : hoveredId;
@@ -243,18 +343,9 @@ export function InstancedBooks({ books, layout, colourMode, onSettled, children 
         const i = bookIndex.get(id);
         return i === undefined ? '#ffffff' : colourFor(books[i]);
       },
-      setCoverColour(id, hex) {
-        const i = bookIndex.get(id);
-        if (i === undefined) return;
-        const bookId = books[i].bookId;
-        coverColours.current.set(bookId, hex);
-        const mesh = meshRef.current;
-        if (!mesh || colourMode !== 'cover') return;
-        books.forEach((b, j) => b.bookId === bookId && mesh.setColorAt(j, _c.set(hex)));
-        if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-      },
+      setCoverColour: applyCoverColour,
     }),
-    [books, bookIndex, layout, poses, writeMatrix, colourFor, colourMode],
+    [books, bookIndex, layout, poses, writeMatrix, colourFor, applyCoverColour],
   );
 
   return (

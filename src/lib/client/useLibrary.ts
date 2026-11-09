@@ -1,9 +1,9 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import type { Library } from '@/lib/domain/types';
 import { todayLocal } from '@/lib/domain/dates';
-import { sampleLibrary } from '@/lib/demo/sampleLibrary';
+import { sampleLibrary, scaleLibrary, withThickBook } from '@/lib/demo/sampleLibrary';
 import { clearCachedLibrary, getCachedLibrary, setCachedLibrary } from './libraryCache';
 
 export type LibraryError = 'unauthorized' | 'rate_limited' | 'upstream' | 'offline';
@@ -79,9 +79,23 @@ const apiDeps: LoadDeps = {
   cache: { get: getCachedLibrary, set: setCachedLibrary, clear: clearCachedLibrary },
 };
 
+const noSubscribe = () => () => {};
+
+const search = () => (process.env.NODE_ENV === 'production' ? '' : window.location.search);
+
+// Dev-only: `/demo?scale=N` multiplies the sample library; `/demo?thick` adds a 4000-page book.
+function demoVariant(library: Library, query: string): Library {
+  const params = new URLSearchParams(query);
+  const factor = Math.floor(Number(params.get('scale')));
+  const scaled = factor > 1 ? scaleLibrary(library, factor) : library;
+  return params.has('thick') ? withThickBook(scaled) : scaled;
+}
+
 export function useLibrary(source: 'api' | 'demo'): LibraryState & { refresh(): void } {
   const [state, setState] = useState<LibraryState>({ library: null, status: 'loading', error: null });
-  const [demo] = useState(() => (source === 'demo' ? sampleLibrary(todayLocal()) : null));
+  const [sample] = useState(() => (source === 'demo' ? sampleLibrary(todayLocal()) : null));
+  const query = useSyncExternalStore(noSubscribe, search, () => '');
+  const demo = useMemo(() => sample && demoVariant(sample, query), [sample, query]);
 
   useEffect(() => {
     if (source === 'demo') return;
