@@ -4,11 +4,13 @@ import type { View } from '@/lib/domain/stacks';
 
 interface UIState {
   view: View;
+  pickedYear: number | null;
   colourMode: ColourMode;
   poppedId: string | null;
   hoveredId: string | null;
   flyTarget: { altitude: number } | null;
   setView(v: View): void;
+  setPickedYear(y: number): void;
   setColourMode(m: ColourMode): void;
   pop(id: string | null): void;
   hover(id: string | null): void;
@@ -17,11 +19,13 @@ interface UIState {
 
 export const useUI = create<UIState>((set) => ({
   view: { kind: 'years' },
+  pickedYear: null,
   colourMode: 'cover',
   poppedId: null,
   hoveredId: null,
   flyTarget: null,
   setView: (view) => set({ view }),
+  setPickedYear: (pickedYear) => set({ pickedYear }),
   setColourMode: (colourMode) => set({ colourMode }),
   pop: (poppedId) => set({ poppedId }),
   hover: (hoveredId) => set({ hoveredId }),

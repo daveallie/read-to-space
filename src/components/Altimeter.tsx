@@ -1,13 +1,14 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import { useSelectedPeriod } from '@/lib/client/selectedPeriod';
 import { useUI } from '@/lib/client/store';
 import { CHECKPOINTS, gaugePosition } from '@/lib/domain/checkpoints';
 import { todayLocal } from '@/lib/domain/dates';
 import type { StackBook } from '@/lib/domain/types';
 import { formatHeight } from '@/lib/domain/format';
-import { canvasAspect, flyHome } from './scene/cameraRig';
-import { sceneLayout } from './scene/layout';
+import { canvasAspect, flyHome, frameStack, useCameraTween } from './scene/cameraRig';
+import { sceneLayout, viewFraming } from './scene/layout';
 
 const MIN_GAP = 0.03;
 const COLUMN_PX = 22;
@@ -33,7 +34,9 @@ export function Altimeter({ books, compact = false }: { books: StackBook[]; comp
   const flyTo = useUI((s) => s.flyTo);
   const [today] = useState(todayLocal);
   const layout = useMemo(() => sceneLayout(books, view, today), [books, view, today]);
-  const height = layout.maxHeight;
+  const { year, stats } = useSelectedPeriod(books, today);
+  const { tweenTo } = useCameraTween();
+  const height = stats.height;
   const positions = CHECKPOINTS.map((c) => gaugePosition(c.height));
   const columns = notchColumns(positions);
   const gaugeX = compact ? COMPACT_GAUGE_X : GAUGE_X;
@@ -75,7 +78,9 @@ export function Altimeter({ books, compact = false }: { books: StackBook[]; comp
         aria-label={compact ? youText : undefined}
         onClick={() => {
           flyTo(null);
-          flyHome(layout, view, canvasAspect());
+          const stack = view.kind === 'years' ? layout.stacks.find((st) => st.key === String(year)) : undefined;
+          if (!stack) return flyHome(layout, view, canvasAspect());
+          tweenTo(frameStack(stack.x, stack.height, Math.max(2.5, viewFraming(layout, view).minDist / 3), canvasAspect()));
         }}
         style={{
           position: 'absolute',

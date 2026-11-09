@@ -1,11 +1,12 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useSelectedPeriod } from '@/lib/client/selectedPeriod';
 import { useUI } from '@/lib/client/store';
 import type { LibraryState } from '@/lib/client/useLibrary';
 import { todayLocal } from '@/lib/domain/dates';
 import { formatHeight } from '@/lib/domain/format';
-import { computeStats, groupsFor, yearOnlyCount } from '@/lib/domain/stacks';
+import { yearOnlyCount } from '@/lib/domain/stacks';
 import type { Library } from '@/lib/domain/types';
 import { canvasAspect, frameStack, setPendingFly, useCameraTween } from '../scene/cameraRig';
 import { sceneLayout, viewFraming } from '../scene/layout';
@@ -16,11 +17,6 @@ import s from './panel.module.css';
 import { PeriodTabs } from './PeriodTabs';
 import { SameDate } from './SameDate';
 import { YearBars } from './YearBars';
-
-function latestYear(books: Library['books'], fallback: number): number {
-  const years = books.map((b) => b.finish.year).filter((y): y is number => y !== null);
-  return years.length ? Math.max(...years) : fallback;
-}
 
 function ago(fetchedAt: string, now: number): string {
   const min = Math.max(0, Math.round((now - Date.parse(fetchedAt)) / 60_000));
@@ -40,10 +36,10 @@ export function StatsPanel({ library, status, onRefresh }: Props) {
   const view = useUI((st) => st.view);
   const colourMode = useUI((st) => st.colourMode);
   const setView = useUI((st) => st.setView);
+  const setPickedYear = useUI((st) => st.setPickedYear);
   const setColourMode = useUI((st) => st.setColourMode);
   const { tweenTo } = useCameraTween();
   const [today] = useState(todayLocal);
-  const [pickedYear, setPickedYear] = useState(() => latestYear(library.books, today.year));
   const [now, setNow] = useState<number | null>(null);
 
   useEffect(() => {
@@ -57,10 +53,7 @@ export function StatsPanel({ library, status, onRefresh }: Props) {
   }, [library.fetchedAt]);
 
   const { books } = library;
-  const year = view.kind === 'months' ? view.year : pickedYear;
-  const years = useMemo(() => groupsFor(books, { kind: 'years' }, today), [books, today]);
-  const periodBooks = view.kind === 'all' ? books : (years.find((y) => y.key === String(year))?.books ?? []);
-  const stats = computeStats(periodBooks);
+  const { year, years, periodBooks, stats } = useSelectedPeriod(books, today);
 
   const selectTab = (kind: 'all' | 'years' | 'months') => {
     if (kind === 'all') setView({ kind: 'all' });

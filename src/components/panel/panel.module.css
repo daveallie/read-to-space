@@ -24,6 +24,7 @@
 .same { font-size:13px; margin:2px 0; }
 .ahead { color:#8fd9a8; }
 .behind { color:var(--warm); }
+.toggle { margin-top:6px; padding:0; border:0; background:none; color:var(--accent); font:inherit; font-size:12px; cursor:pointer; text-decoration:underline; }
 .refresh { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:auto; }
 .refresh button { border:0; border-radius:16px; padding:7px 12px; background:var(--card); color:var(--ink); cursor:pointer; font:inherit; font-size:12px; display:flex; align-items:center; gap:6px; }
 .refresh button:disabled { opacity:.7; cursor:default; }

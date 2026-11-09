@@ -24,6 +24,30 @@ test('stats panel: periods, colour-by legend, same-date', async ({ page }) => {
   const label = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
   await expect(panel.getByText(new RegExp(`By ${label} \\d{4}`)).first()).toBeVisible();
 
+  await expect(panel.getByText(/^By \d+ \w+ \d{4}/)).toHaveCount(3);
+  await expect(panel.getByRole('button', { name: /^Show (all \d+ years|fewer)$/ })).toHaveCount(0);
+
   await page.waitForTimeout(2000);
   await page.screenshot({ path: 'test-results/panel.png' });
+});
+
+test('altimeter marker follows the selected period height', async ({ page }) => {
+  await page.goto('/demo');
+  await page.waitForFunction(() => window.__rts?.ready === true, undefined, { timeout: 30_000 });
+
+  const panel = page.getByTestId('stats-panel');
+  const marker = page.getByTestId('altimeter-you');
+  const periodHeight = async () => (await panel.getByTestId('period-height').textContent())?.trim() ?? '';
+
+  for (const tab of ['Years', 'All time']) {
+    await panel.getByRole('button', { name: tab, exact: true }).click();
+    const h = await periodHeight();
+    await expect(marker).toHaveText(`Your stack ${h} ▸`);
+  }
+
+  await panel.getByRole('button', { name: 'Years', exact: true }).click();
+  const years = panel.getByRole('button', { name: /^20\d\d/ });
+  await years.first().click();
+  const h = await periodHeight();
+  await expect(marker).toHaveText(`Your stack ${h} ▸`);
 });
