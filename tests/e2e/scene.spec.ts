@@ -27,5 +27,11 @@ test('demo scene renders stacks without console errors', async ({ page }) => {
   });
   expect(hits).toBeGreaterThan(20);
 
+  await page.evaluate(() => window.__rts?.flyToStack?.(-1));
+  await page.waitForTimeout(1800);
+  await page.screenshot({ path: 'test-results/demo-spines.png' });
+  const centre = await page.evaluate(() => window.__rts?.screenToBook?.(innerWidth / 2, innerHeight / 2));
+  expect(centre).toBeTruthy();
+
   expect(errors).toEqual([]);
 });

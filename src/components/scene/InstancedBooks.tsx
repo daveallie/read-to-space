@@ -31,7 +31,10 @@ export interface BooksContextValue {
   /** Current, possibly mid-animation, pose; null when the book isn't in the view. */
   poseOf(id: string): Readonly<Placement> | null;
   setHidden(id: string, hidden: boolean): void;
+  /** Palette colour for the current mode; in cover mode, the loaded cover's average colour once known. */
   colourOf(id: string): string;
+  /** Records a loaded cover's average colour so far (instanced) copies of that book match near ones. */
+  setCoverColour(id: string, hex: string): void;
 }
 
 export const BooksContext = createContext<BooksContextValue | null>(null);
@@ -95,6 +98,11 @@ export function InstancedBooks({ books, layout, colourMode, onSettled, children 
 
   const bookIndex = useMemo(() => new Map(books.map((b, i) => [b.id, i])), [books]);
   const series = useMemo(() => seriesColours(books), [books]);
+  const coverColours = useRef(new Map<number, string>());
+  const colourFor = useCallback(
+    (b: StackBook) => (colourMode === 'cover' && coverColours.current.get(b.bookId)) || paletteColour(b, colourMode, series),
+    [colourMode, series],
+  );
 
   const shown = useCallback((id: string) => layout.placements.has(id) && !hidden.current.has(id), [layout]);
 
@@ -130,9 +138,9 @@ export function InstancedBooks({ books, layout, colourMode, onSettled, children 
   useLayoutEffect(() => {
     const mesh = meshRef.current;
     if (!mesh) return;
-    books.forEach((b, i) => mesh.setColorAt(i, _c.set(paletteColour(b, colourMode, series))));
+    books.forEach((b, i) => mesh.setColorAt(i, _c.set(colourFor(b))));
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-  }, [books, colourMode, series]);
+  }, [books, colourFor]);
 
   useLayoutEffect(() => {
     const mesh = meshRef.current;
@@ -185,10 +193,20 @@ export function InstancedBooks({ books, layout, colourMode, onSettled, children 
       },
       colourOf: (id) => {
         const i = bookIndex.get(id);
-        return i === undefined ? '#ffffff' : paletteColour(books[i], colourMode, series);
+        return i === undefined ? '#ffffff' : colourFor(books[i]);
+      },
+      setCoverColour(id, hex) {
+        const i = bookIndex.get(id);
+        if (i === undefined) return;
+        const bookId = books[i].bookId;
+        coverColours.current.set(bookId, hex);
+        const mesh = meshRef.current;
+        if (!mesh || colourMode !== 'cover') return;
+        books.forEach((b, j) => b.bookId === bookId && mesh.setColorAt(j, _c.set(hex)));
+        if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
       },
     }),
-    [books, bookIndex, layout, poses, writeMatrix, colourMode, series],
+    [books, bookIndex, layout, poses, writeMatrix, colourFor, colourMode],
   );
 
   return (
