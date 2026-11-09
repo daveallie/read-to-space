@@ -84,4 +84,19 @@ describe('POST /api/auth/logout', () => {
     expect(res.status).toBe(204);
     expect(sessions.main.destroy).toHaveBeenCalled();
   });
+
+  test('missing or invalid APP_URL → 500 JSON, session untouched', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const fetchSpy = vi.fn();
+    vi.stubGlobal('fetch', fetchSpy);
+    for (const value of ['', 'not a url']) {
+      vi.stubEnv('APP_URL', value);
+      const res = await post(APP);
+      expect(res.status).toBe(500);
+      expect(await res.json()).toEqual({ error: 'misconfigured' });
+    }
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(sessions.main.destroy).not.toHaveBeenCalled();
+    log.mockRestore();
+  });
 });

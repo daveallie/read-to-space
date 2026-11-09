@@ -131,4 +131,19 @@ describe('fetchLibrary', () => {
     expect(h.sleeps).toHaveLength(h.calls.length - 1);
     expect(h.sleeps.every((ms) => ms >= 1100)).toBe(true);
   });
+
+  test('caps each request timeout by the overall deadline and stops past it', async () => {
+    let clock = 0;
+    const timeouts: (number | undefined)[] = [];
+    const h = harness(Array.from({ length: 3 }, (_, i) => userBook(i + 1)));
+    const query = (async (...args: Parameters<Query>) => {
+      timeouts.push(args[4]);
+      clock += 20_000;
+      return (h.query as Query)(...args);
+    }) as Query;
+    await expect(
+      fetchLibrary('t', { query, sleep: async () => {}, now: () => clock, deadlineMs: 50_000 }),
+    ).rejects.toMatchObject({ kind: 'upstream' });
+    expect(timeouts).toEqual([25_000, 25_000, 10_000]);
+  });
 });

@@ -8,6 +8,7 @@ export const maxDuration = 60;
 
 const headers = { 'Cache-Control': 'private, no-store' };
 
+// Always return a Response: a thrown error drops cookie writes, losing a just-rotated refresh token.
 export async function GET() {
   try {
     const session = await getSession();
@@ -15,7 +16,10 @@ export async function GET() {
     const raw = await fetchLibrary(token);
     return Response.json(normaliseLibrary(raw, new Date().toISOString()), { headers });
   } catch (e) {
-    if (!(e instanceof HardcoverError)) throw e;
+    if (!(e instanceof HardcoverError)) {
+      console.error('library route failed', e);
+      return Response.json({ error: 'upstream' }, { status: 502, headers });
+    }
     switch (e.kind) {
       case 'unauthorized':
         return Response.json({ error: 'unauthorized' }, { status: 401, headers });

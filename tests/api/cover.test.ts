@@ -95,7 +95,7 @@ test('cover sets immutable cache headers', async () => {
   const res = await GET(req(GOOD));
   expect(res.status).toBe(200);
   expect(res.headers.get('content-type')).toBe('image/jpeg');
-  expect(res.headers.get('cache-control')).toBe('public, max-age=31536000, immutable');
+  expect(res.headers.get('cache-control')).toBe('public, max-age=31536000, s-maxage=31536000, immutable');
   expect(res.headers.get('x-content-type-options')).toBe('nosniff');
   expect(res.headers.get('content-security-policy')).toBe("default-src 'none'; sandbox");
   expect(new Uint8Array(await res.arrayBuffer())).toEqual(new Uint8Array([1, 2, 3]));

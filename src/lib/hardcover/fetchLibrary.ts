@@ -1,4 +1,4 @@
-import { hardcoverQuery, HardcoverError } from './client';
+import { hardcoverQuery, HardcoverError, REQUEST_TIMEOUT_MS } from './client';
 import {
   BOOKS_CHUNK,
   BOOKS_QUERY,
@@ -12,10 +12,14 @@ import type { RawBook, RawEdition, RawLibrary, RawUserBook } from './raw';
 
 const MIN_GAP_MS = 1100;
 const MAX_RETRIES = 3;
+// Leaves headroom under the route's 60 s maxDuration for the token refresh and normalising.
+const DEADLINE_MS = 50_000;
 
 interface Deps {
   query?: typeof hardcoverQuery;
   sleep?: (ms: number) => Promise<void>;
+  now?: () => number;
+  deadlineMs?: number;
 }
 
 const defaultSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -29,15 +33,24 @@ function chunk<T>(items: T[], size: number): T[][] {
 export async function fetchLibrary(token: string, deps: Deps = {}): Promise<RawLibrary> {
   const query = deps.query ?? hardcoverQuery;
   const sleep = deps.sleep ?? defaultSleep;
+  const now = deps.now ?? Date.now;
+  const deadline = now() + (deps.deadlineMs ?? DEADLINE_MS);
   let requests = 0;
+
+  function remaining(): number {
+    const left = deadline - now();
+    if (left <= 0) throw new HardcoverError('upstream', 'library fetch exceeded its time budget');
+    return left;
+  }
 
   async function request<T>(q: string, variables: object = {}): Promise<T> {
     let wait = requests > 0 ? MIN_GAP_MS : 0;
     for (let attempt = 0; ; attempt++) {
+      if (wait >= remaining()) throw new HardcoverError('upstream', 'library fetch exceeded its time budget');
       if (wait > 0) await sleep(wait);
       requests++;
       try {
-        return await query<T>(token, q, variables);
+        return await query<T>(token, q, variables, undefined, Math.min(REQUEST_TIMEOUT_MS, remaining()));
       } catch (e) {
         if (!(e instanceof HardcoverError) || e.kind !== 'rate_limited' || attempt >= MAX_RETRIES) throw e;
         wait = Math.max((e.retryAfter ?? 5) * 1000, MIN_GAP_MS);

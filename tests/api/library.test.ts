@@ -52,9 +52,17 @@ test('library maps upstream to 502', async () => {
   expect(await res.json()).toEqual({ error: 'upstream' });
 });
 
-test('library lets non-Hardcover errors throw', async () => {
-  getAccessToken.mockRejectedValue(new Error('Missing env SESSION_SECRET'));
-  await expect(GET()).rejects.toThrow('Missing env');
+test('library maps unexpected errors to 502 and logs them', async () => {
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+  normaliseLibrary.mockImplementation(() => {
+    throw new TypeError('boom');
+  });
+  const res = await GET();
+  expect(res.status).toBe(502);
+  expect(await res.json()).toEqual({ error: 'upstream' });
+  expect(res.headers.get('cache-control')).toBe('private, no-store');
+  expect(log).toHaveBeenCalled();
+  log.mockRestore();
 });
 
 test('library allows 60s', () => {

@@ -50,6 +50,29 @@ describe('hardcoverQuery', () => {
     });
   });
 
+  test('null entry in errors → upstream, not TypeError', async () => {
+    await expect(hardcoverQuery('t', 'q', {}, fakeFetch(200, { errors: [null] }))).rejects.toMatchObject({
+      kind: 'upstream',
+    });
+    await expect(hardcoverQuery('t', 'q', {}, fakeFetch(401, { errors: [null] }))).rejects.toMatchObject({
+      kind: 'unauthorized',
+    });
+  });
+
+  test('times out a hung request → upstream', async () => {
+    const hang = ((_url: string, init: RequestInit) =>
+      new Promise((_resolve, reject) => {
+        init.signal!.addEventListener('abort', () => reject(init.signal!.reason));
+      })) as unknown as typeof fetch;
+    await expect(hardcoverQuery('t', 'q', {}, hang, 20)).rejects.toMatchObject({ kind: 'upstream' });
+  });
+
+  test('passes a 25s abort signal by default', async () => {
+    const f = fakeFetch(200, { data: {} });
+    await hardcoverQuery('t', 'q', {}, f);
+    expect(f.calls[0].init.signal).toBeInstanceOf(AbortSignal);
+  });
+
   test('returns data on success', async () => {
     await expect(hardcoverQuery('t', 'q', {}, fakeFetch(200, { data: { a: 1 } }))).resolves.toEqual({ a: 1 });
   });
