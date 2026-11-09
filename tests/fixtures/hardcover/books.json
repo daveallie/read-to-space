@@ -1,0 +1,41 @@
+{
+  "data": {
+    "books": [
+      {
+        "id": 9001,
+        "title": "The Lantern Orchard",
+        "slug": "the-lantern-orchard",
+        "pages": 400,
+        "cached_contributors": [{ "author": { "name": "A. Example" }, "contribution": null }],
+        "cached_tags": {
+          "Genre": [{ "tag": "Fantasy", "tagSlug": "fantasy", "category": "Genre", "count": 120 }]
+        },
+        "image": { "url": "https://assets.hardcover.app/books/9001/example-cover.jpg" },
+        "default_physical_edition": { "pages": 412, "physical_format": "Hardcover" },
+        "book_series": [{ "position": 2, "series": { "name": "Orchard Cycle" } }]
+      },
+      {
+        "id": 9002,
+        "title": "Salt and Static",
+        "slug": "salt-and-static",
+        "pages": null,
+        "cached_contributors": [],
+        "cached_tags": null,
+        "image": null,
+        "default_physical_edition": null,
+        "book_series": []
+      },
+      {
+        "id": 9003,
+        "title": "A Brief Atlas of Rain",
+        "slug": "a-brief-atlas-of-rain",
+        "pages": 180,
+        "cached_contributors": [{ "author": { "name": "B. Sample" }, "contribution": null }],
+        "cached_tags": {},
+        "image": { "url": "https://assets.hardcover.app/books/9003/example-cover.jpg" },
+        "default_physical_edition": { "pages": 176, "physical_format": "Paperback" },
+        "book_series": []
+      }
+    ]
+  }
+}
