@@ -128,6 +128,35 @@ describe('normaliseLibrary', () => {
     ]);
   });
 
+  test('page median counts each book once and rounds', () => {
+    const run = (pages: (number | null)[], reReads = 0) =>
+      normaliseLibrary(
+        lib(
+          pages.map((_, i) =>
+            userBook(i + 1, {
+              last_read_date: `2020-01-0${i + 1}`,
+              user_book_reads: i === 0 && reReads ? [read(101, '2019-01-01'), read(102, '2019-02-01')] : [],
+            }),
+          ),
+          pages.map((p, i) => edition(i + 1, { pages: p })),
+        ),
+        FETCHED,
+      ).books;
+    const books = run([100, 300, null, null], 1);
+    expect(books.filter((b) => b.bookId === 1)).toHaveLength(2);
+    expect(books.filter((b) => b.pagesEstimated).map((b) => b.pages)).toEqual([200, 200]);
+    const even = run([100, 201, null]).find((b) => b.pagesEstimated);
+    expect(even?.pages).toBe(151);
+  });
+
+  test('copy whose book is missing is kept with placeholder fields', () => {
+    const raw = lib([userBook(1, { last_read_date: '2020-01-01' })]);
+    delete raw.books[1];
+    const out = normaliseLibrary(raw, FETCHED);
+    expect(out.books).toHaveLength(1);
+    expect(out.books[0]).toMatchObject({ title: 'Unknown book', author: '', slug: '' });
+  });
+
   test('covers prefer physical read edition then book', () => {
     const img = (url: string) => ({ url });
     const out = normaliseLibrary(

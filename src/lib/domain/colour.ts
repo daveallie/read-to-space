@@ -33,7 +33,7 @@ export function seriesColours(books: StackBook[]): Map<string, string> {
 
 export function colourKey(b: StackBook, mode: ColourMode): string {
   if (mode === 'series') return b.series?.name ?? 'Standalone';
-  return b.genre && b.genre in GENRE_PALETTE ? b.genre : 'Other';
+  return b.genre && Object.hasOwn(GENRE_PALETTE, b.genre) ? b.genre : 'Other';
 }
 
 export function legend(books: StackBook[], mode: ColourMode): { key: string; colour: string; count: number; height: number }[] {

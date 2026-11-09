@@ -10,9 +10,11 @@ const AUDIO = 2;
 const EBOOK = 4;
 const DEFAULT_MEDIAN = 320;
 
+const positive = (n: number | null | undefined): number | null => (n != null && n > 0 ? n : null);
+
 function editionPages(e: EditionLite | null): number | null {
   if (!e || e.readingFormatId === AUDIO || e.readingFormatId === EBOOK) return null;
-  return e.pages && e.pages > 0 ? e.pages : null;
+  return positive(e.pages);
 }
 
 export function resolvePages(i: {
@@ -24,15 +26,19 @@ export function resolvePages(i: {
   return (
     editionPages(i.readEdition) ??
     editionPages(i.userBookEdition) ??
-    (i.defaultPhysicalPages || null) ??
-    (i.bookPages || null)
+    positive(i.defaultPhysicalPages) ??
+    positive(i.bookPages)
   );
 }
 
 export function resolveFormat(e: EditionLite | null): Format {
   if (e?.readingFormatId === AUDIO) return 'audiobook';
   if (e?.readingFormatId === EBOOK) return 'ebook';
-  return e?.physicalFormat && /hard(cover|back)/i.test(e.physicalFormat) ? 'hardcover' : 'paperback';
+  const text = e?.physicalFormat ?? '';
+  if (/hard(cover|back)|leather|library binding/i.test(text)) return 'hardcover';
+  if (/kindle|e-?book|epub/i.test(text)) return 'ebook';
+  if (/audible|audio/i.test(text)) return 'audiobook';
+  return 'paperback';
 }
 
 export function median(xs: number[]): number {

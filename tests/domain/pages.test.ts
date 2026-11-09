@@ -17,3 +17,12 @@ test('format', () => {
   expect(resolveFormat(ed(1, 1, 'Hardcover'))).toBe('hardcover'); expect(resolveFormat(ed(1, 1, 'hardback'))).toBe('hardcover');
   expect(resolveFormat(ed(1, 1, 'Mass Market Paperback'))).toBe('paperback'); expect(resolveFormat(null)).toBe('paperback');
 });
+test('format from physicalFormat text', () => {
+  const f = (pf: string | null) => resolveFormat(ed(1, 1, pf));
+  for (const t of ['Leather Bound', 'Library Binding', 'HARDBACK']) expect(f(t)).toBe('hardcover');
+  for (const t of ['Kindle Edition', 'ebook', 'E-Book', 'EPUB']) expect(f(t)).toBe('ebook');
+  for (const t of ['Audible Audio', 'Audio CD']) expect(f(t)).toBe('audiobook');
+  for (const t of ['Paperback', 'Mass Market Paperback', 'Spiral', null]) expect(f(t)).toBe('paperback');
+  expect(resolveFormat(ed(1, 2, 'Hardcover'))).toBe('audiobook');
+  expect(resolveFormat(ed(1, 4, 'Hardcover'))).toBe('ebook');
+});

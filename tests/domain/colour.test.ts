@@ -12,6 +12,7 @@ describe('colour', () => {
   test('unknown genre is Other', () => {
     expect(colourKey(makeBook({ genre: 'Zzz' }), 'genre')).toBe('Other');
     expect(colourKey(makeBook({ genre: null }), 'genre')).toBe('Other');
+    expect(colourKey(makeBook({ genre: 'constructor' }), 'genre')).toBe('Other');
     expect(colourKey(makeBook({ genre: 'Fantasy' }), 'genre')).toBe('Fantasy');
   });
   test('series colours assigned by first appearance, standalone is fixed', () => {
