@@ -11,6 +11,7 @@ import { formatHeight } from '@/lib/domain/format';
 import { computeStats } from '@/lib/domain/stacks';
 import type { Library } from '@/lib/domain/types';
 import { Altimeter } from './Altimeter';
+import { Footer } from './Footer';
 import s from './appShell.module.css';
 import { BookCard, BookTooltip } from './panel/BookCard';
 import cardStyles from './panel/bookCard.module.css';
@@ -77,24 +78,6 @@ function Banner({ error, hasLibrary, onRetry }: { error: LibraryError; hasLibrar
         Retry
       </button>
     </div>
-  );
-}
-
-function Footer() {
-  const contact = process.env.NEXT_PUBLIC_CONTACT_EMAIL;
-  return (
-    <footer className={s.footer}>
-      Data from{' '}
-      <a href="https://hardcover.app" target="_blank" rel="noopener">
-        Hardcover
-      </a>
-      {contact && (
-        <>
-          {' · '}Takedown requests: <a href={`mailto:${contact}`}>{contact}</a>
-        </>
-      )}
-      {' · '}We don&apos;t store your reading data.
-    </footer>
   );
 }
 
@@ -196,7 +179,7 @@ export function AppShell({ source }: { source: 'api' | 'demo' }) {
             {loading ? 'Your stats will appear once your library arrives.' : 'No stack to show yet.'}
           </aside>
         )}
-        <Footer />
+        <Footer className={s.footer} />
       </div>
     </main>
   );

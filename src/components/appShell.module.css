@@ -19,8 +19,7 @@
 .placeholder { flex:1; padding:16px; color:#98a2d4; font-size:13px; }
 .placeholder h1 { font-size:18px; margin:0 0 12px; color:#e8ecff; }
 
-.footer { padding:10px 16px 12px; border-top:1px solid #2c3770; color:#98a2d4; font-size:11px; line-height:1.5; }
-.footer a { color:#c6ceff; text-decoration:underline; }
+.footer { padding:10px 16px 12px; border-top:1px solid #2c3770; }
 
 @media (max-width: 720px) {
   .shell { grid-template-columns:1fr; grid-template-rows:1fr auto; }

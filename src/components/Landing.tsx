@@ -6,6 +6,7 @@ import { Suspense, useState } from 'react';
 import { usePhone } from '@/lib/client/usePhone';
 import { sampleLibrary } from '@/lib/demo/sampleLibrary';
 import { todayLocal } from '@/lib/domain/dates';
+import { Footer } from './Footer';
 import s from './landing.module.css';
 
 const SceneRoot = dynamic(() => import('./scene/SceneRoot').then((m) => m.SceneRoot), { ssr: false });
@@ -47,6 +48,7 @@ export function Landing() {
           or explore the demo stack
         </a>
       </section>
+      <Footer className={s.footer} />
     </main>
   );
 }

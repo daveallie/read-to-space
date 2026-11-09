@@ -7,3 +7,4 @@
 .login:hover { background:#8d9bff; }
 .demo { font-size:13px; color:#98a2d4; text-decoration:underline; }
 .notice { margin:0; padding:8px 12px; border-radius:10px; background:rgba(58,44,14,.85); border:1px solid #b8923a; color:#fff3dc; font-size:13px; }
+.footer { position:absolute; left:0; right:0; bottom:0; padding:10px 16px calc(10px + env(safe-area-inset-bottom)); text-align:center; background:linear-gradient(transparent, rgba(3,4,12,.85)); }

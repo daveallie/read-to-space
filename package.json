@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint",
+    "lint": "eslint .",
+    "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "test:tz": "TZ=America/Los_Angeles vitest run tests/domain/dates.test.ts && TZ=Pacific/Auckland vitest run tests/domain/dates.test.ts",
     "e2e": "playwright test"

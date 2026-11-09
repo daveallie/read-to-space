@@ -52,6 +52,8 @@ test('logged out, / shows the landing page with a Hardcover login link', async (
   await expect(page.getByRole('heading', { name: 'Read to Space' })).toBeVisible();
   await expect(page.getByText('See how high your books would stack — and how far you are from space.')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Log in with Hardcover' })).toHaveAttribute('href', '/api/auth/login');
+  await expect(page.locator('footer')).toContainText('Data from Hardcover');
+  await expect(page.locator('footer')).toContainText("We don't store your reading data");
   await ready(page);
   await page.waitForTimeout(1500);
   await page.screenshot({ path: 'test-results/landing.png' });
