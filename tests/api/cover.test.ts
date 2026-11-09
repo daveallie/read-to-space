@@ -27,6 +27,37 @@ test('cover rejects http', async () => {
   expect((await GET(req('http://assets.hardcover.app/x.jpg'))).status).toBe(400);
 });
 
+test('cover rejects ports and credentials', async () => {
+  const f = upstream('x');
+  for (const u of [
+    'https://assets.hardcover.app:8443/x.jpg',
+    'https://u:p@assets.hardcover.app/x.jpg',
+    'https://assets.hardcover.app@evil.example/x.jpg',
+  ]) {
+    expect((await GET(req(u))).status).toBe(400);
+  }
+  expect(f).not.toHaveBeenCalled();
+});
+
+test('cover rejects svg', async () => {
+  upstream('<svg/>', { headers: { 'content-type': 'image/svg+xml' } });
+  expect((await GET(req(GOOD))).status).toBe(415);
+});
+
+test('cover accepts raster types with params in any case', async () => {
+  upstream(new Uint8Array([1]), { headers: { 'content-type': 'Image/PNG; charset=binary' } });
+  expect((await GET(req(GOOD))).status).toBe(200);
+});
+
+test('cover maps fetch failure to 502 and sets a timeout', async () => {
+  const f = vi.fn(async () => {
+    throw new Error('boom');
+  });
+  vi.stubGlobal('fetch', f);
+  expect((await GET(req(GOOD))).status).toBe(502);
+  expect(f).toHaveBeenCalledWith(GOOD, expect.objectContaining({ signal: expect.any(AbortSignal) }));
+});
+
 test('cover rejects missing or malformed u', async () => {
   expect((await GET(new Request('http://localhost/api/cover'))).status).toBe(400);
   expect((await GET(req('not a url'))).status).toBe(400);
@@ -65,6 +96,8 @@ test('cover sets immutable cache headers', async () => {
   expect(res.status).toBe(200);
   expect(res.headers.get('content-type')).toBe('image/jpeg');
   expect(res.headers.get('cache-control')).toBe('public, max-age=31536000, immutable');
+  expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+  expect(res.headers.get('content-security-policy')).toBe("default-src 'none'; sandbox");
   expect(new Uint8Array(await res.arrayBuffer())).toEqual(new Uint8Array([1, 2, 3]));
 });
 
