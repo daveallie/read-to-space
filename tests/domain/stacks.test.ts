@@ -8,8 +8,13 @@ const d = (y: number, m: number | null, p: Precision = m ? 'day' : 'year') =>
   makeBook({ finish: { year: y, month: m, day: m ? 1 : null, precision: p } });
 
 describe('stacks', () => {
-  test('years view fills gaps and includes the current year', () => {
-    expect(groupsFor([d(2022, 3), d(2024, 5)], { kind: 'years' }, T).map((g) => g.key)).toEqual(['2022', '2023', '2024', '2025', '2026']);
+  test('years view lists only years with dated books, no gaps or empty current year', () => {
+    expect(groupsFor([d(2022, 3), d(2024, 5)], { kind: 'years' }, T).map((g) => g.key)).toEqual(['2022', '2024']);
+  });
+  test('years view can be narrowed to chosen years', () => {
+    const bs = [d(2022, 3), d(2023, 1), d(2024, 5)];
+    expect(groupsFor(bs, { kind: 'years' }, T, [2024, 2022]).map((g) => g.key)).toEqual(['2022', '2024']);
+    expect(groupsFor(bs, { kind: 'years' }, T, [])).toEqual([]);
   });
   test('undated books only in all', () => {
     const u = makeBook({ finish: { year: null, month: null, day: null, precision: 'none' } });
@@ -30,7 +35,7 @@ describe('stacks', () => {
   });
   test('empty library is safe', () => {
     expect(computeStats([])).toEqual({ books: 0, pages: 0, height: 0, estimated: 0 });
-    expect(groupsFor([], { kind: 'years' }, T).map((g) => g.key)).toEqual(['2026']);
+    expect(groupsFor([], { kind: 'years' }, T)).toEqual([]);
   });
   test('stats count pages, height and estimated pages', () => {
     const s = computeStats([makeBook({ pages: 100 }), makeBook({ pages: 200, pagesEstimated: true })]);

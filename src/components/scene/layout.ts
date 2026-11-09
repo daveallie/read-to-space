@@ -14,8 +14,8 @@ export interface SceneLayout {
   maxHeight: number;
 }
 
-export function sceneLayout(books: StackBook[], view: View, today: Today): SceneLayout {
-  const groups = groupsFor(books, view, today);
+export function sceneLayout(books: StackBook[], view: View, today: Today, years?: readonly number[]): SceneLayout {
+  const groups = groupsFor(books, view, today, years);
   const placements = new Map<string, Placement>();
   const stackIndex = new Map<string, number>();
   const stacks = groups.map((g, i) => {

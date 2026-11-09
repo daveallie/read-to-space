@@ -5,6 +5,7 @@ import { Canvas, useThree } from '@react-three/fiber';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Frustum, Matrix4, Raycaster, Vector2, Vector3, type Material, type Mesh, type MeshStandardMaterial, type Vector3Tuple } from 'three';
 import { useUI } from '@/lib/client/store';
+import { useVisibleYears } from '@/lib/client/yearSelection';
 import { todayLocal } from '@/lib/domain/dates';
 import { formatHeight } from '@/lib/domain/format';
 import type { View } from '@/lib/domain/stacks';
@@ -52,13 +53,17 @@ function ViewFramer({ layout, view }: { layout: SceneLayout; view: View }) {
     ownFly.current = flySeq();
   }, [aspect]); // eslint-disable-line react-hooks/exhaustive-deps -- layout/view changes are framed below
 
+  const stackSig = view.kind === 'years' ? layout.stacks.map((st) => st.key).join() : '';
+  const framedSig = useRef(stackSig);
+
   useEffect(() => {
-    if (framed.current === view) return;
+    if (framed.current === view && framedSig.current === stackSig) return;
     framed.current = view;
+    framedSig.current = stackSig;
     const pending = takePendingFly();
     tweenTo(pending ?? viewPose(layout, view, aspect));
     ownFly.current = pending ? -1 : flySeq();
-  }, [layout, view, aspect, tweenTo]);
+  }, [layout, view, stackSig, aspect, tweenTo]);
 
   return null;
 }
@@ -123,7 +128,8 @@ export function SceneRoot({ library, autoRotate = false, dpr = [1, 2] }: Props) 
   const view = useUI((s) => s.view);
   const colourMode = useUI((s) => s.colourMode);
   const [today] = useState(todayLocal);
-  const layout = useMemo(() => sceneLayout(library.books, view, today), [library.books, view, today]);
+  const { visible } = useVisibleYears(library.books);
+  const layout = useMemo(() => sceneLayout(library.books, view, today, visible), [library.books, view, today, visible]);
   const labels = useMemo(() => [...checkpointLabels(layout), ...stackLabels(layout)], [layout]);
   const labelRegistry = useRef(new Map<string, HTMLDivElement>());
   const labelsWrap = useRef<HTMLDivElement>(null);

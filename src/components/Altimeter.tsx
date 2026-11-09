@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react';
 import { useSelectedPeriod } from '@/lib/client/selectedPeriod';
 import { useUI } from '@/lib/client/store';
+import { useVisibleYears } from '@/lib/client/yearSelection';
 import { CHECKPOINTS, gaugePosition } from '@/lib/domain/checkpoints';
 import { todayLocal } from '@/lib/domain/dates';
 import type { StackBook } from '@/lib/domain/types';
@@ -33,7 +34,8 @@ export function Altimeter({ books, compact = false }: { books: StackBook[]; comp
   const view = useUI((s) => s.view);
   const flyTo = useUI((s) => s.flyTo);
   const [today] = useState(todayLocal);
-  const layout = useMemo(() => sceneLayout(books, view, today), [books, view, today]);
+  const { visible } = useVisibleYears(books);
+  const layout = useMemo(() => sceneLayout(books, view, today, visible), [books, view, today, visible]);
   const { year, stats } = useSelectedPeriod(books, today);
   const { tweenTo } = useCameraTween();
   const height = stats.height;

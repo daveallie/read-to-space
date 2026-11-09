@@ -16,16 +16,15 @@ const heightOf = (books: StackBook[]) => books.reduce((s, b) => s + b.dims.thick
 
 const group = (key: string, label: string, books: StackBook[]): Group => ({ key, label, books, height: heightOf(books) });
 
-export function groupsFor(books: StackBook[], view: View, today: Today): Group[] {
+/** `onlyYears` narrows the years view to those years. */
+export function groupsFor(books: StackBook[], view: View, today: Today, onlyYears?: readonly number[]): Group[] {
   if (view.kind === 'all') return [group('all', 'All time', books)];
 
   if (view.kind === 'years') {
-    const years = books.map((b) => b.finish.year).filter((y): y is number => y !== null);
-    const min = Math.min(today.year, ...years);
-    const max = Math.max(today.year, ...years);
-    const out: Group[] = [];
-    for (let y = min; y <= max; y++) out.push(group(String(y), String(y), books.filter((b) => b.finish.year === y)));
-    return out;
+    const years = [...new Set(books.map((b) => b.finish.year).filter((y): y is number => y !== null))].sort((a, b) => a - b);
+    return years
+      .filter((y) => !onlyYears || onlyYears.includes(y))
+      .map((y) => group(String(y), String(y), books.filter((b) => b.finish.year === y)));
   }
 
   const last = view.year === today.year ? today.month : 12;

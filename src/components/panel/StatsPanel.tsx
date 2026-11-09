@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useSelectedPeriod } from '@/lib/client/selectedPeriod';
 import { useUI } from '@/lib/client/store';
+import { useVisibleYears } from '@/lib/client/yearSelection';
 import type { LibraryState } from '@/lib/client/useLibrary';
 import { todayLocal } from '@/lib/domain/dates';
 import { formatHeight } from '@/lib/domain/format';
@@ -54,6 +55,8 @@ export function StatsPanel({ library, status, onRefresh }: Props) {
 
   const { books } = library;
   const { year, years, periodBooks, stats } = useSelectedPeriod(books, today);
+  const { visible } = useVisibleYears(books);
+  const setSelectedYears = useUI((st) => st.setSelectedYears);
 
   const selectTab = (kind: 'all' | 'years' | 'months') => {
     if (kind === 'all') setView({ kind: 'all' });
@@ -68,16 +71,19 @@ export function StatsPanel({ library, status, onRefresh }: Props) {
       return;
     }
     const yearsView = { kind: 'years' } as const;
-    const layout = sceneLayout(books, yearsView, today);
+    const ticked = visible.includes(y);
+    const shown = ticked ? visible : [...visible, y].sort((a, b) => a - b);
+    const layout = sceneLayout(books, yearsView, today, shown);
     const stack = layout.stacks.find((st) => st.key === String(y));
     if (!stack) return;
     const pose = frameStack(stack.x, stack.height, Math.max(2.5, viewFraming(layout, yearsView).minDist / 3), canvasAspect());
-    if (view.kind === 'years') {
+    if (view.kind === 'years' && ticked) {
       tweenTo(pose);
-    } else {
-      setPendingFly(pose);
-      setView(yearsView);
+      return;
     }
+    setPendingFly(pose);
+    if (!ticked) setSelectedYears(shown);
+    if (view.kind !== 'years') setView(yearsView);
   };
 
   const heading = view.kind === 'all' ? 'All time' : String(year);
@@ -101,8 +107,14 @@ export function StatsPanel({ library, status, onRefresh }: Props) {
       </div>
       <Legend books={periodBooks} mode={colourMode} />
       <NextCheckpoint height={stats.height} />
-      {view.kind === 'years' && <SameDate books={books} years={years.map((y) => Number(y.key))} today={today} />}
-      <YearBars years={years} selected={view.kind === 'all' ? null : year} onSelect={selectYear} />
+      {view.kind === 'years' && <SameDate books={books} years={visible} today={today} />}
+      <YearBars
+        years={years}
+        visible={visible}
+        selected={view.kind === 'all' ? null : year}
+        onSelect={selectYear}
+        onChange={setSelectedYears}
+      />
       <div className={s.refresh}>
         <span className={s.muted}>Updated {now === null ? '…' : ago(library.fetchedAt, now)}</span>
         <button onClick={onRefresh} disabled={status === 'refreshing'} aria-busy={status === 'refreshing'}>

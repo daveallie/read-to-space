@@ -1,10 +1,11 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import { useRef, useState, type PointerEvent } from 'react';
+import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { clearCachedLibrary } from '@/lib/client/libraryCache';
 import { usePhone } from '@/lib/client/usePhone';
 import { useUI } from '@/lib/client/store';
+import { loadYears, saveYears, useVisibleYears } from '@/lib/client/yearSelection';
 import { useLibrary, type LibraryError } from '@/lib/client/useLibrary';
 import { formatHeight } from '@/lib/domain/format';
 import { computeStats } from '@/lib/domain/stacks';
@@ -136,6 +137,18 @@ export function AppShell({ source }: { source: 'api' | 'demo' }) {
   const phone = usePhone();
   const sheet = useSheet(popped);
   const loading = !library && status === 'loading';
+  const username = library?.username;
+  const view = useUI((st) => st.view);
+  const { all, visible } = useVisibleYears(library?.books ?? []);
+
+  useEffect(() => {
+    if (username === undefined) return;
+    const saved = loadYears(username);
+    if (saved) useUI.getState().setSelectedYears(saved);
+    return useUI.subscribe((st, prev) => {
+      if (st.selectedYears !== prev.selectedYears) saveYears(username, st.selectedYears);
+    });
+  }, [username]);
 
   return (
     <main className={s.shell}>
@@ -159,6 +172,7 @@ export function AppShell({ source }: { source: 'api' | 'demo' }) {
         <Header source={source} username={library?.username ?? null} />
         {error && <Banner error={error} hasLibrary={!!library} onRetry={refresh} />}
         {loading && <div className={`${s.notice} ${s.loading}`}>Fetching your library from Hardcover…</div>}
+        {view.kind === 'years' && all.length > 0 && visible.length === 0 && <div className={s.notice}>Tick some years to compare</div>}
         {library && library.books.length === 0 && <div className={s.notice}>Your stack starts with your first finished book.</div>}
       </div>
       <div className={s.side} data-testid="bottom-sheet" data-expanded={sheet.expanded}>

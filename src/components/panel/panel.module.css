@@ -9,6 +9,10 @@
 .big { font-size:32px; font-weight:700; line-height:1.1; }
 .muted { color:var(--muted); font-size:13px; }
 .yr { display:grid; grid-template-columns:40px 1fr 56px; align-items:center; gap:8px; font-size:12px; padding:3px 0; cursor:pointer; width:100%; background:none; border:0; color:inherit; font-family:inherit; text-align:left; }
+.yrRow { display:flex; align-items:center; gap:6px; }
+.yrRow input { margin:0; accent-color:var(--accent); }
+.yearActions { display:flex; gap:6px; margin:4px 0; }
+.yearActions button { border:0; border-radius:12px; padding:3px 10px; background:rgba(255,255,255,.1); color:var(--ink); font:inherit; font-size:12px; cursor:pointer; }
 .yr .bar { height:10px; border-radius:5px; background:var(--accent); }
 .yr.sel .bar { background:var(--warm); }
 .yr .val { text-align:right; color:var(--muted); }
