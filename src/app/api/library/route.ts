@@ -1,0 +1,28 @@
+import { getSession } from '@/lib/auth/session';
+import { getAccessToken } from '@/lib/auth/token';
+import { HardcoverError } from '@/lib/hardcover/client';
+import { fetchLibrary } from '@/lib/hardcover/fetchLibrary';
+import { normaliseLibrary } from '@/lib/hardcover/normalise';
+
+export const maxDuration = 60;
+
+const headers = { 'Cache-Control': 'private, no-store' };
+
+export async function GET() {
+  try {
+    const session = await getSession();
+    const token = await getAccessToken(session);
+    const raw = await fetchLibrary(token);
+    return Response.json(normaliseLibrary(raw, new Date().toISOString()), { headers });
+  } catch (e) {
+    if (!(e instanceof HardcoverError)) throw e;
+    switch (e.kind) {
+      case 'unauthorized':
+        return Response.json({ error: 'unauthorized' }, { status: 401, headers });
+      case 'rate_limited':
+        return Response.json({ error: 'rate_limited', retryAfter: e.retryAfter }, { status: 503, headers });
+      case 'upstream':
+        return Response.json({ error: 'upstream' }, { status: 502, headers });
+    }
+  }
+}
