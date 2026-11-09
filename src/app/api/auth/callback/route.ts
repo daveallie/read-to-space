@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { HardcoverError } from '@/lib/hardcover/client';
 import { exchangeCode, ISSUER, requireEnv } from '@/lib/auth/oauth';
+import { JUST_LOGGED_IN } from '@/lib/auth/loginMarker';
 import { getOAuthFlow, getSession } from '@/lib/auth/session';
 
 export async function GET(request: NextRequest) {
@@ -36,5 +37,5 @@ export async function GET(request: NextRequest) {
     }
     return new Response('Sign-in failed: Hardcover is unavailable. Please try again.', { status: 502 });
   }
-  return NextResponse.redirect(new URL('/stack', appUrl));
+  return NextResponse.redirect(new URL(`/stack?${JUST_LOGGED_IN}`, appUrl));
 }

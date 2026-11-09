@@ -1,10 +1,11 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { Library } from '@/lib/domain/types';
 import { todayLocal } from '@/lib/domain/dates';
 import { sampleLibrary, scaleLibrary, withThickBook } from '@/lib/demo/sampleLibrary';
-import { clearCachedLibrary, getCachedLibrary, setCachedLibrary } from './libraryCache';
+import { JUST_LOGGED_IN } from '@/lib/auth/loginMarker';
+import { getCachedLibrary, setCachedLibrary } from './libraryCache';
 
 export type LibraryError = 'unauthorized' | 'rate_limited' | 'upstream' | 'offline';
 export type LibraryState = {
@@ -25,22 +26,30 @@ export interface LoadDeps {
   cache: {
     get: () => Promise<Library | null>;
     set: (l: Library) => Promise<void>;
-    clear: () => Promise<void>;
   };
 }
 
 const STALE_MS = 3_600_000;
 
+export interface LoadOptions {
+  force?: boolean;
+  /** Straight after a login the signed-in user may differ from the cached one, so the cache waits for the fetch. */
+  verifyUser?: boolean;
+}
+
+function isStale(l: Library, now: number): boolean {
+  const fetchedAt = Date.parse(l.fetchedAt);
+  return !Number.isFinite(fetchedAt) || now - fetchedAt > STALE_MS;
+}
+
 export async function loadLibrary(
   onState: (s: LibraryState) => void,
   deps: LoadDeps,
-  force = false,
+  { force = false, verifyUser = false }: LoadOptions = {},
 ): Promise<void> {
-  const cached = await deps.cache.get().catch(() => null);
+  const cached = verifyUser ? null : await deps.cache.get().catch(() => null);
   if (cached) onState({ library: cached, status: 'ready', error: null });
-
-  const stale = cached ? deps.now() - Date.parse(cached.fetchedAt) > STALE_MS : true;
-  if (!force && !stale) return;
+  if (!force && cached && !isStale(cached, deps.now())) return;
 
   onState({ library: cached, status: cached ? 'refreshing' : 'loading', error: null });
   try {
@@ -49,12 +58,7 @@ export async function loadLibrary(
     onState({ library: fresh, status: 'ready', error: null });
   } catch (e) {
     const error: LibraryError = e instanceof ApiError ? e.code : 'offline';
-    if (error === 'unauthorized') {
-      await deps.cache.clear().catch(() => {});
-      onState({ library: null, status: 'error', error });
-    } else {
-      onState({ library: cached, status: 'error', error });
-    }
+    onState({ library: cached, status: 'error', error });
   }
 }
 
@@ -76,7 +80,7 @@ async function fetchLibrary(): Promise<Library> {
 const apiDeps: LoadDeps = {
   fetchJson: fetchLibrary,
   now: () => Date.now(),
-  cache: { get: getCachedLibrary, set: setCachedLibrary, clear: clearCachedLibrary },
+  cache: { get: getCachedLibrary, set: setCachedLibrary },
 };
 
 const noSubscribe = () => () => {};
@@ -91,16 +95,27 @@ function demoVariant(library: Library, query: string): Library {
   return params.has('thick') ? withThickBook(scaled) : scaled;
 }
 
+function takeLoginFlag(): boolean {
+  const url = new URL(window.location.href);
+  if (!url.searchParams.has(JUST_LOGGED_IN)) return false;
+  url.searchParams.delete(JUST_LOGGED_IN);
+  window.history.replaceState(window.history.state, '', url);
+  return true;
+}
+
 export function useLibrary(source: 'api' | 'demo'): LibraryState & { refresh(): void } {
   const [state, setState] = useState<LibraryState>({ library: null, status: 'loading', error: null });
   const [sample] = useState(() => (source === 'demo' ? sampleLibrary(todayLocal()) : null));
   const query = useSyncExternalStore(noSubscribe, search, () => '');
   const demo = useMemo(() => sample && demoVariant(sample, query), [sample, query]);
+  const justLoggedIn = useRef<boolean | null>(null);
 
   useEffect(() => {
     if (source === 'demo') return;
     let live = true;
-    void loadLibrary((s) => live && setState(s), apiDeps);
+    // A ref, so Strict Mode's second effect run still sees the flag the first run stripped from the URL.
+    justLoggedIn.current ??= takeLoginFlag();
+    void loadLibrary((s) => live && setState(s), apiDeps, { verifyUser: justLoggedIn.current });
     return () => {
       live = false;
     };
@@ -108,7 +123,7 @@ export function useLibrary(source: 'api' | 'demo'): LibraryState & { refresh(): 
 
   const refresh = useCallback(() => {
     if (source === 'demo') return;
-    void loadLibrary(setState, apiDeps, true);
+    void loadLibrary(setState, apiDeps, { force: true });
   }, [source]);
 
   if (demo) return { library: demo, status: 'ready', error: null, refresh };

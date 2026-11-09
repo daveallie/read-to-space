@@ -33,7 +33,8 @@ async function seedCache(page: Page, library: Library) {
         open.onupgradeneeded = () => open.result.createObjectStore('keyval');
         open.onsuccess = () => {
           const tx = open.result.transaction('keyval', 'readwrite');
-          tx.objectStore('keyval').put(lib, 'rts:library:v1');
+          tx.objectStore('keyval').put(lib, `rts:library:v2:${lib.userId}`);
+          tx.objectStore('keyval').put(lib.userId, 'rts:library:last-user');
           tx.oncomplete = () => {
             open.result.close();
             resolve();
@@ -145,12 +146,37 @@ test('/stack on a 503 keeps the cached stack and offers a retry', async ({ page 
   await expect.poll(() => calls).toBeGreaterThanOrEqual(2);
 });
 
-test('/stack on a 401 asks to log in again', async ({ page }) => {
+test('/stack on a 401 keeps the cached stack and asks to log in again', async ({ page }) => {
+  const cached = { ...sampleLibrary(todayLocal()), username: 'cached-reader', fetchedAt: '2020-01-01T00:00:00.000Z' };
+  await seedCache(page, cached);
   await page.route('**/api/library', (r) => r.fulfill({ status: 401, json: { error: 'unauthorized' } }));
   await signIn(page);
   await page.goto('/stack');
   await expect(page.getByText('Your Hardcover login expired')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Log in again' })).toHaveAttribute('href', '/api/auth/login');
+  await expect(page.locator('header')).toContainText('cached-reader');
+  await expect(page.locator('[data-label=stack]').first()).toBeVisible();
+});
+
+test('/stack straight after a login never shows another user\'s cached stack', async ({ page }) => {
+  const cached = { ...sampleLibrary(todayLocal()), userId: 41, username: 'previous-reader' };
+  await seedCache(page, cached);
+  let release!: () => void;
+  const gate = new Promise<void>((r) => (release = r));
+  await page.route('**/api/library', async (r) => {
+    await gate;
+    await r.fulfill({ json: { userId: 42, username: 'new-reader', fetchedAt: new Date().toISOString(), books: [] } });
+  });
+  await signIn(page);
+  await page.goto('/stack?signedin');
+  await expect(page.getByText('Fetching your library from Hardcover…')).toBeVisible();
+  await expect(page).toHaveURL(/\/stack$/);
+  await expect(page.locator('header')).not.toContainText('previous-reader');
+  release();
+  await expect(page.locator('header')).toContainText('new-reader');
+  await page.reload();
+  await expect(page.locator('header')).toContainText('new-reader');
+  await expect(page.locator('header')).not.toContainText('previous-reader');
 });
 
 test.describe('phone book card', () => {

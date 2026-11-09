@@ -55,6 +55,17 @@ describe('GET /api/auth/callback', () => {
     expect(sessions.main.save).not.toHaveBeenCalled();
     expect(sessions.main.destroy).not.toHaveBeenCalled();
   });
+
+  test('success saves tokens and redirects to /stack flagged as a fresh login', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => Response.json({ access_token: 'at2', refresh_token: 'rt2', expires_in: 3600 })),
+    );
+    const res = await call('code=c&state=good&iss=https%3A%2F%2Fapi.hardcover.app');
+    expect(res.headers.get('location')).toBe(`${APP}/stack?signedin`);
+    expect(sessions.main.refreshToken).toBe('rt2');
+    expect(sessions.main.save).toHaveBeenCalled();
+  });
 });
 
 describe('POST /api/auth/logout', () => {
