@@ -2,13 +2,14 @@
 
 import { useFrame, useThree } from '@react-three/fiber';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { BoxGeometry, CanvasTexture, MeshStandardMaterial, SRGBColorSpace, type Mesh } from 'three';
+import { BoxGeometry, CanvasTexture, Mesh, MeshStandardMaterial, SRGBColorSpace, type Intersection, type Raycaster } from 'three';
 import type { StackBook } from '@/lib/domain/types';
 import { useBooks } from './InstancedBooks';
+import { TextureCache } from './textureCache';
 import { averageColour, COVER_H, COVER_W, drawCover, drawSpine, loadCover, SPINE_WIDTH, spineHeight } from './textures';
 
 const PICK_MS = 200;
-const CACHE_BOOKS = 300;
+const NEW_PER_PICK = 20;
 
 interface BookTextures {
   spineCanvas: HTMLCanvasElement;
@@ -17,6 +18,7 @@ interface BookTextures {
   back: MeshStandardMaterial;
   colour: string;
   disposed: boolean;
+  dispose(): void;
 }
 
 interface Near {
@@ -38,8 +40,8 @@ function texture(c: HTMLCanvasElement, anisotropy: number): CanvasTexture {
   return t;
 }
 
-function createTextures(book: StackBook, colour: string, anisotropy: number): BookTextures {
-  const spineCanvas = canvas(SPINE_WIDTH, spineHeight(book));
+function createTextures(book: StackBook, colour: string, anisotropy: number, spineWidth: number): BookTextures {
+  const spineCanvas = canvas(spineWidth, spineHeight(book, spineWidth));
   drawSpine(spineCanvas, book, colour);
   const coverCanvas = canvas(COVER_W, COVER_H);
   drawCover(coverCanvas, book, null);
@@ -50,14 +52,13 @@ function createTextures(book: StackBook, colour: string, anisotropy: number): Bo
     back: new MeshStandardMaterial({ color: colour, roughness: 0.6 }),
     colour,
     disposed: false,
+    dispose() {
+      this.disposed = true;
+      this.spine.map?.dispose();
+      this.cover.map?.dispose();
+      [this.spine, this.cover, this.back].forEach((m) => m.dispose());
+    },
   };
-}
-
-function disposeTextures(t: BookTextures): void {
-  t.disposed = true;
-  t.spine.map?.dispose();
-  t.cover.map?.dispose();
-  [t.spine, t.cover, t.back].forEach((m) => m.dispose());
 }
 
 function repaintSpine(book: StackBook, t: BookTextures, colour: string): void {
@@ -68,41 +69,11 @@ function repaintSpine(book: StackBook, t: BookTextures, colour: string): void {
   t.back.color.set(colour);
 }
 
-/** LRU of per-book textures; evicted books have their GPU resources disposed. */
-class TextureCache {
-  private entries = new Map<string, BookTextures>();
-  constructor(private cap: number) {}
+const coarsePointer = () => window.matchMedia('(pointer: coarse)').matches;
 
-  get(id: string): BookTextures | undefined {
-    const t = this.entries.get(id);
-    if (t) {
-      this.entries.delete(id);
-      this.entries.set(id, t);
-    }
-    return t;
-  }
-
-  set(id: string, t: BookTextures): void {
-    this.entries.set(id, t);
-    for (const [key, old] of this.entries) {
-      if (this.entries.size <= this.cap) break;
-      this.entries.delete(key);
-      disposeTextures(old);
-    }
-  }
-
-  forEach(fn: (t: BookTextures, id: string) => void): void {
-    this.entries.forEach(fn);
-  }
-
-  clear(): void {
-    this.entries.forEach(disposeTextures);
-    this.entries.clear();
-  }
-}
-
-function nearCount(): number {
-  return window.matchMedia('(pointer: coarse)').matches ? 60 : 150;
+// Hidden or pose-less detailed meshes must not catch rays (screenToBook, hover).
+function visibleRaycast(this: Mesh, raycaster: Raycaster, out: Intersection[]): void {
+  if (this.visible) Mesh.prototype.raycast.call(this, raycaster, out);
 }
 
 /** Textured spine/cover meshes for the books nearest the camera; their instanced copies are hidden. */
@@ -112,7 +83,8 @@ export function DetailedBooks() {
   const anisotropy = useThree((s) => s.gl.capabilities.getMaxAnisotropy());
   const geometry = useMemo(() => new BoxGeometry(1, 1, 1), []);
   const edge = useMemo(() => new MeshStandardMaterial({ color: '#f1e8d4', roughness: 0.95 }), []);
-  const [cache] = useState(() => new TextureCache(CACHE_BOOKS));
+  const [lod] = useState(() => (coarsePointer() ? { count: 60, spineWidth: 512 } : { count: 150, spineWidth: SPINE_WIDTH }));
+  const [cache] = useState(() => new TextureCache<BookTextures>(2 * lod.count));
   const [near, setNear] = useState<Near[]>([]);
   const meshes = useRef(new Map<string, { mesh: Mesh; book: StackBook }>());
   const lastPick = useRef(-Infinity);
@@ -138,27 +110,27 @@ export function DetailedBooks() {
     [cache],
   );
 
-  const texturesFor = useCallback(
+  const createFor = useCallback(
     (book: StackBook): BookTextures => {
-      const hit = cache.get(book.id);
-      if (hit) return hit;
-      const t = createTextures(book, latest.current.colourOf(book.id), anisotropy);
+      const t = createTextures(book, latest.current.colourOf(book.id), anisotropy, lod.spineWidth);
       cache.set(book.id, t);
       loadCover(book.coverUrl).then((img) => {
         if (!img || t.disposed) return;
         const coverCanvas = t.cover.map?.image as HTMLCanvasElement | undefined;
         if (coverCanvas) drawCover(coverCanvas, book, img);
         if (t.cover.map) t.cover.map.needsUpdate = true;
+        let avg: string;
         try {
-          latest.current.setCoverColour(book.id, averageColour(img));
+          avg = averageColour(img);
         } catch {
           return; // tainted canvas: keep the palette colour
         }
+        latest.current.setCoverColour(book.id, avg);
         repaintSpine(book, t, latest.current.colourOf(book.id));
       });
       return t;
     },
-    [anisotropy, cache],
+    [anisotropy, cache, lod],
   );
 
   useEffect(() => {
@@ -184,11 +156,21 @@ export function DetailedBooks() {
         if (p) candidates.push({ book, d: (p.x - cam.x) ** 2 + (p.y - cam.y) ** 2 + (p.z - cam.z) ** 2 });
       }
       candidates.sort((a, b) => a.d - b.d);
-      const picked = candidates.slice(0, nearCount()).map((c) => c.book);
-      const key = picked.map((b) => b.id).join('|');
+      // Books past the per-tick creation budget stay instanced until a later tick builds their textures.
+      let budget = NEW_PER_PICK;
+      const next: Near[] = [];
+      for (const { book } of candidates.slice(0, lod.count)) {
+        let tex = cache.get(book.id);
+        if (!tex && budget > 0) {
+          budget--;
+          tex = createFor(book);
+        }
+        if (tex) next.push({ book, tex });
+      }
+      const key = next.map((n) => n.book.id).join('|');
       if (key !== pickedKey.current) {
         pickedKey.current = key;
-        setNear(picked.map((book) => ({ book, tex: texturesFor(book) })));
+        setNear(next);
       }
     }
 
@@ -209,6 +191,7 @@ export function DetailedBooks() {
 
   const register = useCallback((id: string, book: StackBook, mesh: Mesh | null) => {
     if (!mesh) return;
+    mesh.raycast = visibleRaycast;
     meshes.current.set(id, { mesh, book });
     return () => {
       meshes.current.delete(id);

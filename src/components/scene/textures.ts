@@ -55,15 +55,20 @@ function luminance(hex: string): number {
 
 const inkFor = (bg: string) => (luminance(bg) > 0.55 ? '#1d1d1d' : '#f8f3e8');
 
-export function spineHeight(b: StackBook): number {
-  return Math.max(24, Math.min(180, Math.round((SPINE_WIDTH * b.dims.thickness) / b.dims.length)));
+/** Canvas height for a spine canvas `width` px wide (narrower canvases scale uniformly from 1024). */
+export function spineHeight(b: StackBook, width = SPINE_WIDTH): number {
+  const h = Math.max(24, Math.min(180, Math.round((SPINE_WIDTH * b.dims.thickness) / b.dims.length)));
+  return Math.max(1, Math.round((h * width) / SPINE_WIDTH));
 }
 
 export function drawSpine(canvas: HTMLCanvasElement, book: StackBook, colour: string): void {
   const g = canvas.getContext('2d');
   if (!g) return;
-  const W = canvas.width;
-  const H = canvas.height;
+  // Lay out in 1024-wide units so narrow (mobile) canvases keep the same text fit.
+  const scale = canvas.width / SPINE_WIDTH;
+  const W = SPINE_WIDTH;
+  const H = canvas.height / scale;
+  g.setTransform(scale, 0, 0, scale, 0, 0);
   g.fillStyle = colour;
   g.fillRect(0, 0, W, H);
   g.fillStyle = 'rgba(0,0,0,.2)';
