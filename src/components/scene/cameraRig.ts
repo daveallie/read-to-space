@@ -18,6 +18,12 @@ const useRequests = create<{ seq: number; pose: CameraPose | null }>(() => ({ se
 
 const tweenTo = (pose: CameraPose) => useRequests.setState((s) => ({ seq: s.seq + 1, pose }));
 
+/** Calls `fn` whenever a camera fly is requested; returns the unsubscribe. */
+export const onCameraFly = (fn: () => void): (() => void) =>
+  useRequests.subscribe((s, prev) => {
+    if (s.seq !== prev.seq) fn();
+  });
+
 let pendingFly: CameraPose | null = null;
 
 /** The next view change flies here instead of framing the whole view. */

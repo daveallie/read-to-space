@@ -38,3 +38,39 @@ test('popping a book shows its card; Esc and clicking the sky put it back', asyn
 
   expect(errors).toEqual([]);
 });
+
+test('a real click pops a book; changing view puts it back', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('console', (m) => {
+    if (m.type() === 'error') errors.push(m.text());
+  });
+  page.on('pageerror', (e) => errors.push(e.message));
+
+  await page.goto('/demo');
+  await page.waitForFunction(() => window.__rts?.ready === true, undefined, { timeout: 30_000 });
+  await page.evaluate(() => window.__rts?.flyToStack?.(-1));
+  await page.waitForTimeout(1800);
+
+  const centre = await page.evaluate(() => {
+    const r = document.querySelector('canvas')!.getBoundingClientRect();
+    const x = r.left + r.width / 2;
+    const y = r.top + r.height / 2;
+    return { x, y, id: window.__rts?.screenToBook?.(x, y) ?? null };
+  });
+  const book = sampleLibrary(todayLocal()).books.find((b) => b.id === centre.id);
+  expect(book).toBeTruthy();
+
+  await page.mouse.move(centre.x, centre.y);
+  await expect(page.getByTestId('book-tooltip')).toContainText(book!.title);
+  await page.mouse.click(centre.x, centre.y);
+  const card = page.getByTestId('book-card');
+  await expect(card).toContainText(book!.title);
+  await expect(page.locator('[data-label] > *').first()).toBeHidden();
+  await page.waitForTimeout(1200);
+  await page.screenshot({ path: 'test-results/popout-click.png' });
+
+  await page.getByTestId('stats-panel').getByRole('button', { name: 'All time' }).click();
+  await expect(card).toBeHidden();
+
+  expect(errors).toEqual([]);
+});

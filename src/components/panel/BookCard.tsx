@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useUI } from '@/lib/client/store';
 import { formatFinish, formatName, formatThickness } from '@/lib/domain/format';
 import type { StackBook } from '@/lib/domain/types';
@@ -70,9 +70,11 @@ export function BookCard({ books }: { books: StackBook[] }) {
 }
 
 function CoverThumb({ book }: { book: StackBook }) {
-  const src = useMemo(() => coverSrc(book.coverUrl) ?? typographicCover(book).toDataURL(), [book]);
+  const [failed, setFailed] = useState(false);
+  const proxied = failed ? null : coverSrc(book.coverUrl);
+  const fallback = useMemo(() => (proxied ? null : typographicCover(book).toDataURL()), [proxied, book]);
   // eslint-disable-next-line @next/next/no-img-element
-  return <img src={src} alt="" />;
+  return <img src={proxied ?? fallback!} alt="" onError={() => setFailed(true)} />;
 }
 
 /** Hover tooltip that follows the pointer within its parent (the scene column). */
@@ -89,7 +91,10 @@ export function BookTooltip({ books }: { books: StackBook[] }) {
       const host = el?.parentElement;
       if (!el || !host || el.hidden) return;
       const r = host.getBoundingClientRect();
-      el.style.transform = `translate(${Math.min(at.current.x - r.left + 14, r.width - 290)}px, ${at.current.y - r.top + 14}px)`;
+      const clamp = (v: number, max: number) => Math.max(8, Math.min(v, max));
+      const x = clamp(at.current.x - r.left + 14, r.width - el.offsetWidth - 8);
+      const y = clamp(at.current.y - r.top + 14, r.height - el.offsetHeight - 8);
+      el.style.transform = `translate(${x}px, ${y}px)`;
     };
     const onMove = (e: PointerEvent) => {
       at.current = { x: e.clientX, y: e.clientY };
@@ -103,7 +108,7 @@ export function BookTooltip({ books }: { books: StackBook[] }) {
   if (!book) return <div ref={ref} hidden />;
   return (
     <div ref={ref} className={s.tip} data-testid="book-tooltip">
-      <CoverThumb book={book} />
+      <CoverThumb key={book.id} book={book} />
       <div>
         <b>{book.title}</b>
         {book.author}

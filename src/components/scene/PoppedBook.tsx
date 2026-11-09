@@ -6,10 +6,11 @@ import { BoxGeometry, Group, Mesh, MeshStandardMaterial, Quaternion, Vector3, ty
 import { useUI } from '@/lib/client/store';
 import type { StackBook } from '@/lib/domain/types';
 import { easeInOutCubic } from './animation';
-import { createTextures, paintCover, type BookTextures } from './DetailedBooks';
+import { onCameraFly } from './cameraRig';
+import { createTextures, paintCover, repaintSpine, type BookTextures } from './DetailedBooks';
 import { useBooks } from './InstancedBooks';
 import { exposeTestHooks } from './testHooks';
-import { SPINE_WIDTH } from './textures';
+import { averageColour, SPINE_WIDTH } from './textures';
 
 const POP_MS = 650;
 const FRONT_DIST = 0.62;
@@ -61,7 +62,7 @@ const restingPose = (pose: { x: number; y: number; z: number; rotY: number }): P
 
 /** Flies the popped book (useUI().poppedId) out in front of the camera, sways it, and puts it back. */
 export function PoppedBook() {
-  const { books, bookIndex, displayPoseOf, targetFor, setPoppedOut, colourOf } = useBooks();
+  const { books, bookIndex, displayPoseOf, targetFor, setPoppedOut, colourOf, setCoverColour } = useBooks();
   const camera = useThree((s) => s.camera);
   const get = useThree((s) => s.get);
   const anisotropy = useThree((s) => s.gl.capabilities.getMaxAnisotropy());
@@ -89,7 +90,27 @@ export function PoppedBook() {
     finishRef.current = finish;
   });
 
+  const latest = useRef({ colourOf, setCoverColour });
+  useLayoutEffect(() => {
+    latest.current = { colourOf, setCoverColour };
+  }, [colourOf, setCoverColour]);
+
   useEffect(() => exposeTestHooks({ popBook: (id) => useUI.getState().pop(id) }), []);
+
+  // Orbit is disabled while popped, so any camera fly (view change, year click, altitude) would strand the book.
+  useEffect(() => {
+    const putBack = () => {
+      if (useUI.getState().poppedId) useUI.getState().pop(null);
+    };
+    const offFly = onCameraFly(putBack);
+    const offView = useUI.subscribe((st, prev) => {
+      if (st.view !== prev.view) putBack();
+    });
+    return () => {
+      offFly();
+      offView();
+    };
+  }, []);
 
   useEffect(
     () => () => {
@@ -105,7 +126,17 @@ export function PoppedBook() {
     const pose = displayPoseOf(book.id);
     const from = pose ? restingPose(pose) : { p: to.p.clone(), q: to.q.clone() };
     const tex = createTextures(book, colourOf(book.id), anisotropy, SPINE_WIDTH);
-    void paintCover(tex, book);
+    paintCover(tex, book).then((img) => {
+      if (!img) return;
+      let avg: string;
+      try {
+        avg = averageColour(img);
+      } catch {
+        return; // tainted canvas: keep the palette colour
+      }
+      latest.current.setCoverColour(book.id, avg);
+      repaintSpine(book, tex, latest.current.colourOf(book.id));
+    });
     const mesh = new Mesh(geometry, [edge, edge, tex.cover, tex.back, tex.spine, edge]);
     mesh.scale.set(book.dims.length, book.dims.thickness, book.dims.width);
     mesh.position.copy(from.p);
@@ -125,14 +156,18 @@ export function PoppedBook() {
     s.closing = true;
   };
 
+  // Runs before DetailedBooks' frame so the resting copy reappears on the landing frame, without a blink.
   useFrame(() => {
     const now = performance.now();
-    const want = useUI.getState().poppedId;
+    const ui = useUI.getState();
+    const want = ui.poppedId;
+    if (want && !bookIndex.has(want)) {
+      ui.pop(null);
+      return;
+    }
     let s = popped.current;
     if (!s && want) {
-      const i = bookIndex.get(want);
-      if (i === undefined) return;
-      open(books[i], now);
+      open(books[bookIndex.get(want)!], now);
       s = popped.current;
     } else if (s && !s.closing && want !== s.id) {
       close(s, now);
@@ -147,7 +182,7 @@ export function PoppedBook() {
     if (elapsed < POP_MS) return;
     if (s.closing) finish();
     else s.mesh.quaternion.copy(s.to.q).multiply(new Quaternion().setFromAxisAngle(X, SWAY_RAD * Math.sin((elapsed - POP_MS) / SWAY_MS)));
-  });
+  }, -1);
 
   return <group ref={group} name="popped-book" />;
 }

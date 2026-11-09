@@ -73,7 +73,7 @@ export async function paintCover(t: BookTextures, book: StackBook): Promise<HTML
   return img;
 }
 
-function repaintSpine(book: StackBook, t: BookTextures, colour: string): void {
+export function repaintSpine(book: StackBook, t: BookTextures, colour: string): void {
   if (t.disposed || t.colour === colour) return;
   t.colour = colour;
   drawSpine(t.spineCanvas, book, colour);
