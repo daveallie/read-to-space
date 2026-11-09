@@ -34,9 +34,12 @@ describe('hardcoverQuery', () => {
     });
   });
 
-  test('403 request_exceeds_capacity → rate_limited', async () => {
-    const f = fakeFetch(403, { errors: [{ message: 'request_exceeds_capacity' }] });
-    await expect(hardcoverQuery('t', 'q', {}, f)).rejects.toMatchObject({ kind: 'rate_limited', retryAfter: 5 });
+  test('403 request_exceeds_capacity → upstream (never retryable)', async () => {
+    const f = fakeFetch(403, { errors: ['request_exceeds_capacity'], message: 'too many fields' });
+    await expect(hardcoverQuery('t', 'q', {}, f)).rejects.toMatchObject({
+      kind: 'upstream',
+      message: 'request_exceeds_capacity',
+    });
   });
 
   test('other non-2xx and GraphQL errors → upstream', async () => {

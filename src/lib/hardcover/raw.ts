@@ -36,7 +36,7 @@ export interface RawTag {
 
 export interface RawBook {
   id: number;
-  title: string;
+  title: string | null;
   slug: string | null;
   pages: number | null;
   cached_contributors: RawContributor[] | null;

@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { BOOKS_QUERY, EDITIONS_QUERY, ME_QUERY, userBooksQuery } from '../src/lib/hardcover/queries';
 
 const ENDPOINT = 'https://api.hardcover.app/v1/graphql';
 
@@ -28,39 +29,20 @@ async function run(name: string, query: string, variables: object = {}) {
 }
 
 async function main() {
-const me = await run('me', 'query { me { id username } }');
-const uid = me.data?.me?.[0]?.id ?? me.data?.me?.id;
+  const me = await run('me', ME_QUERY);
+  const uid = me.data?.me?.[0]?.id;
 
-const ub = await run(
-  'user_books',
-  `query($uid: Int!, $o: Int!) { user_books(where: {user_id: {_eq: $uid}, _or: [{status_id: {_eq: 3}}, {user_book_reads: {finished_at: {_is_null: false}}}]}, order_by: {id: asc}, limit: 5, offset: $o) {
-    id book_id edition_id status_id last_read_date
-    user_book_reads(where: {finished_at: {_is_null: false}}) { id finished_at finished_at_precision edition_id }
-  } }`,
-  { uid, o: 0 },
-);
-const rows = ub.data?.user_books ?? [];
-const editionIds = [
-  ...new Set(
-    rows.flatMap((r: any) => [r.edition_id, ...r.user_book_reads.map((x: any) => x.edition_id)]).filter(Boolean),
-  ),
-];
-const bookIds = [...new Set(rows.map((r: any) => r.book_id))];
+  const ub = await run('user_books', userBooksQuery(5), { uid, o: 0 });
+  const rows = ub.data?.user_books ?? [];
+  const editionIds = [
+    ...new Set(
+      rows.flatMap((r: any) => [r.edition_id, ...r.user_book_reads.map((x: any) => x.edition_id)]).filter(Boolean),
+    ),
+  ];
+  const bookIds = [...new Set(rows.map((r: any) => r.book_id))];
 
-await run(
-  'editions',
-  `query($ids: [Int!]) { editions(where: {id: {_in: $ids}}) { id pages reading_format_id physical_format image { url } } }`,
-  { ids: editionIds },
-);
-await run(
-  'books',
-  `query($ids: [Int!]) { books(where: {id: {_in: $ids}}) {
-    id title slug pages cached_contributors cached_tags image { url }
-    default_physical_edition { pages physical_format }
-    book_series { position series { name } }
-  } }`,
-  { ids: bookIds },
-);
+  await run('editions', EDITIONS_QUERY, { ids: editionIds });
+  await run('books', BOOKS_QUERY, { ids: bookIds });
 }
 
 main();

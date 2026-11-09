@@ -15,8 +15,9 @@ const DEFAULT_RETRY_AFTER_S = 5;
 
 interface GraphQLResponse<T> {
   data?: T;
-  errors?: { message?: string; extensions?: { code?: string } }[];
+  errors?: (string | { message?: string; extensions?: { code?: string } })[];
   error?: string;
+  message?: string;
 }
 
 export async function hardcoverQuery<T>(
@@ -41,11 +42,13 @@ export async function hardcoverQuery<T>(
   }
 
   const body = (await res.json().catch(() => ({}))) as GraphQLResponse<T>;
-  const code = body.errors?.[0]?.extensions?.code;
-  const message = body.errors?.[0]?.message ?? body.error;
+  const first = body.errors?.[0];
+  const code = typeof first === 'object' ? first.extensions?.code : undefined;
+  const message = (typeof first === 'string' ? first : first?.message) ?? body.error ?? body.message;
 
   if (res.status === 401 || code === 'invalid-jwt') throw new HardcoverError('unauthorized', message);
-  if (res.status === 429 || (res.status === 403 && message?.includes('request_exceeds_capacity'))) {
+  // 403 request_exceeds_capacity is deliberately 'upstream': the request can never fit, so retrying is futile.
+  if (res.status === 429) {
     const retryAfter = Number(res.headers.get('retry-after'));
     throw new HardcoverError(
       'rate_limited',

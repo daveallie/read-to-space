@@ -100,6 +100,30 @@ describe('fetchLibrary', () => {
     expect(n).toBe(1);
   });
 
+  test('does not retry a capacity 403', async () => {
+    let n = 0;
+    const query = (async () => {
+      n++;
+      throw new HardcoverError('upstream', 'request_exceeds_capacity');
+    }) as unknown as Query;
+    await expect(fetchLibrary('t', { query, sleep: async () => {} })).rejects.toMatchObject({ kind: 'upstream' });
+    expect(n).toBe(1);
+  });
+
+  test('retry wait is at least the pacing gap', async () => {
+    let first = true;
+    const h = harness([]);
+    const query = (async (...args: Parameters<Query>) => {
+      if (first) {
+        first = false;
+        throw new HardcoverError('rate_limited', undefined, 0.5);
+      }
+      return (h.query as Query)(...args);
+    }) as Query;
+    await fetchLibrary('t', { query, sleep: h.sleep });
+    expect(h.sleeps[0]).toBe(1100);
+  });
+
   test('paces requests at least 1100 ms apart', async () => {
     const h = harness(Array.from({ length: 3 }, (_, i) => userBook(i + 1)));
     await fetchLibrary('t', h);

@@ -1,12 +1,13 @@
 // Unverified against the live API (dev token was rejected); field names follow Hardcover's published schema.graphql.
+// `me` returns a list of users; fetchLibrary reads me[0].
 export const ME_QUERY = `query Me { me { id username } }`;
 
 export const USER_BOOKS_PAGE_SIZE = 500;
-export const USER_BOOKS_QUERY = `query UserBooks($uid: Int!, $o: Int!) {
+export const userBooksQuery = (limit = USER_BOOKS_PAGE_SIZE) => `query UserBooks($uid: Int!, $o: Int!) {
   user_books(
     where: {user_id: {_eq: $uid}, _or: [{status_id: {_eq: 3}}, {user_book_reads: {finished_at: {_is_null: false}}}]}
     order_by: {id: asc}
-    limit: ${USER_BOOKS_PAGE_SIZE}
+    limit: ${limit}
     offset: $o
   ) {
     id book_id edition_id status_id last_read_date

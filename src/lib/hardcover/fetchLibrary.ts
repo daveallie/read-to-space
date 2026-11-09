@@ -6,7 +6,7 @@ import {
   EDITIONS_QUERY,
   ME_QUERY,
   USER_BOOKS_PAGE_SIZE,
-  USER_BOOKS_QUERY,
+  userBooksQuery,
 } from './queries';
 import type { RawBook, RawEdition, RawLibrary, RawUserBook } from './raw';
 
@@ -40,7 +40,7 @@ export async function fetchLibrary(token: string, deps: Deps = {}): Promise<RawL
         return await query<T>(token, q, variables);
       } catch (e) {
         if (!(e instanceof HardcoverError) || e.kind !== 'rate_limited' || attempt >= MAX_RETRIES) throw e;
-        wait = (e.retryAfter ?? 5) * 1000;
+        wait = Math.max((e.retryAfter ?? 5) * 1000, MIN_GAP_MS);
       }
     }
   }
@@ -51,7 +51,7 @@ export async function fetchLibrary(token: string, deps: Deps = {}): Promise<RawL
 
   const userBooks: RawUserBook[] = [];
   for (let offset = 0; ; offset += USER_BOOKS_PAGE_SIZE) {
-    const { user_books } = await request<{ user_books: RawUserBook[] }>(USER_BOOKS_QUERY, { uid: me.id, o: offset });
+    const { user_books } = await request<{ user_books: RawUserBook[] }>(userBooksQuery(), { uid: me.id, o: offset });
     userBooks.push(...user_books);
     if (user_books.length < USER_BOOKS_PAGE_SIZE) break;
   }
