@@ -146,4 +146,15 @@ describe('fetchLibrary', () => {
     ).rejects.toMatchObject({ kind: 'upstream' });
     expect(timeouts).toEqual([25_000, 25_000, 10_000]);
   });
+
+  test('a rate limit whose wait would overrun the budget surfaces as rate_limited', async () => {
+    let clock = 0;
+    const query = (async () => {
+      clock += 1000;
+      throw new HardcoverError('rate_limited', undefined, 30);
+    }) as unknown as Query;
+    await expect(
+      fetchLibrary('t', { query, sleep: async (ms) => void (clock += ms), now: () => clock, deadlineMs: 45_000 }),
+    ).rejects.toMatchObject({ kind: 'rate_limited', retryAfter: 30 });
+  });
 });

@@ -12,8 +12,8 @@ import type { RawBook, RawEdition, RawLibrary, RawUserBook } from './raw';
 
 const MIN_GAP_MS = 1100;
 const MAX_RETRIES = 3;
-// Leaves headroom under the route's 60 s maxDuration for the token refresh and normalising.
-const DEADLINE_MS = 50_000;
+// Leaves headroom under the route's 60 s maxDuration for the token refresh (10 s cap) and normalising.
+const DEADLINE_MS = 45_000;
 
 interface Deps {
   query?: typeof hardcoverQuery;
@@ -45,14 +45,16 @@ export async function fetchLibrary(token: string, deps: Deps = {}): Promise<RawL
 
   async function request<T>(q: string, variables: object = {}): Promise<T> {
     let wait = requests > 0 ? MIN_GAP_MS : 0;
+    let rateLimited: HardcoverError | null = null;
     for (let attempt = 0; ; attempt++) {
-      if (wait >= remaining()) throw new HardcoverError('upstream', 'library fetch exceeded its time budget');
+      if (wait >= remaining()) throw rateLimited ?? new HardcoverError('upstream', 'library fetch exceeded its time budget');
       if (wait > 0) await sleep(wait);
       requests++;
       try {
         return await query<T>(token, q, variables, undefined, Math.min(REQUEST_TIMEOUT_MS, remaining()));
       } catch (e) {
         if (!(e instanceof HardcoverError) || e.kind !== 'rate_limited' || attempt >= MAX_RETRIES) throw e;
+        rateLimited = e;
         wait = Math.max((e.retryAfter ?? 5) * 1000, MIN_GAP_MS);
       }
     }

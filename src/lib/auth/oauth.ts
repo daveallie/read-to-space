@@ -6,6 +6,7 @@ export const REVOKE_URL = 'https://api.hardcover.app/oauth2/revoke';
 export const ISSUER = 'https://api.hardcover.app';
 export const SCOPES = 'read:me read:library read:catalog';
 const USER_AGENT = 'ReadToSpace/1.0';
+const TOKEN_TIMEOUT_MS = 10_000;
 
 export interface TokenSet {
   accessToken: string;
@@ -74,7 +75,12 @@ async function requestTokens(
   const headers = clientHeaders(env);
   let res: Response;
   try {
-    res = await fetchImpl(TOKEN_URL, { method: 'POST', headers, body: new URLSearchParams(form).toString() });
+    res = await fetchImpl(TOKEN_URL, {
+      method: 'POST',
+      headers,
+      body: new URLSearchParams(form).toString(),
+      signal: AbortSignal.timeout(TOKEN_TIMEOUT_MS),
+    });
   } catch (e) {
     throw new HardcoverError('upstream', `Token request failed: ${(e as Error).message}`);
   }

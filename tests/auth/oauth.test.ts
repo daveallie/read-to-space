@@ -72,6 +72,7 @@ describe('token endpoint', () => {
       grant_type: 'refresh_token',
       refresh_token: 'hc_rt_0',
     });
+    expect(init.signal).toBeInstanceOf(AbortSignal);
   });
 
   test('missing client credentials fail loudly', async () => {
