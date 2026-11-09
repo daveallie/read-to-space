@@ -9,8 +9,8 @@ import { todayLocal } from '@/lib/domain/dates';
 import { formatHeight } from '@/lib/domain/format';
 import { yearOnlyCount } from '@/lib/domain/stacks';
 import type { Library } from '@/lib/domain/types';
-import { canvasAspect, frameStack, setPendingFly, useCameraTween } from '../scene/cameraRig';
-import { sceneLayout, viewFraming } from '../scene/layout';
+import { canvasAspect, setPendingFly, useCameraTween, yearStackPose } from '../scene/cameraRig';
+import { sceneLayout } from '../scene/layout';
 import { ColourBy } from './ColourBy';
 import { Legend } from './Legend';
 import { NextCheckpoint } from './NextCheckpoint';
@@ -76,7 +76,7 @@ export function StatsPanel({ library, status, onRefresh }: Props) {
     const layout = sceneLayout(books, yearsView, today, shown);
     const stack = layout.stacks.find((st) => st.key === String(y));
     if (!stack) return;
-    const pose = frameStack(stack.x, stack.height, Math.max(2.5, viewFraming(layout, yearsView).minDist / 3), canvasAspect());
+    const pose = yearStackPose(layout, stack, canvasAspect());
     if (view.kind === 'years' && ticked) {
       tweenTo(pose);
       return;

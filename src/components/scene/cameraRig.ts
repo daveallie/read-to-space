@@ -67,6 +67,11 @@ export function flyToAltitude(altitude: number, layout: SceneLayout, aspect: num
   tweenTo(cp ? landmarkPose(layout, cp, altitude, aspect) : frameStack(f.x, f.height, f.minDist, aspect));
 }
 
+/** Close framing on one year's stack in the Years view. */
+export function yearStackPose(layout: SceneLayout, stack: { x: number; height: number }, aspect: number): CameraPose {
+  return frameStack(stack.x, stack.height, Math.max(2.5, viewFraming(layout, { kind: 'years' }).minDist / 3), aspect);
+}
+
 /** Back to the current view's own framing. */
 export function flyHome(layout: SceneLayout, view: View, aspect: number): void {
   tweenTo(viewPose(layout, view, aspect));

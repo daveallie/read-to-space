@@ -1,11 +1,12 @@
 import { expect, test } from '@playwright/test';
+import { cameraSettled } from './camera';
 
 test('books in view near a stack are all textured after orbiting and settling', async ({ page }) => {
   await page.goto('/demo');
   await page.waitForFunction(() => window.__rts?.ready === true, undefined, { timeout: 30_000 });
 
   await page.evaluate(() => window.__rts?.flyToStack?.(-2));
-  await page.waitForTimeout(1800);
+  await cameraSettled(page);
 
   const box = (await page.locator('canvas').first().boundingBox())!;
   const cx = box.x + box.width / 2;
@@ -18,11 +19,18 @@ test('books in view near a stack are all textured after orbiting and settling', 
     untextured.push(await page.evaluate(() => window.__rts!.detailStatus!().untextured));
   }
   await page.mouse.up();
-  for (let i = 0; i < 4; i++) await page.mouse.wheel(0, 250);
 
+  // The detailed pool is 150 books on desktop; with closely spaced stacks more than that can be in view.
+  const POOL = 150;
   await expect
-    .poll(() => page.evaluate(() => window.__rts!.detailStatus!()), { timeout: 8_000 })
-    .toMatchObject({ onScreenInstanced: 0, untextured: 0 });
+    .poll(
+      async () => {
+        const s = await page.evaluate(() => window.__rts!.detailStatus!());
+        return s.untextured === 0 && s.onScreenInstanced <= Math.max(0, s.onScreen - POOL);
+      },
+      { timeout: 8_000 },
+    )
+    .toBe(true);
   const status = await page.evaluate(() => window.__rts!.detailStatus!());
   await page.screenshot({ path: 'test-results/demo-orbit-detail.png' });
 

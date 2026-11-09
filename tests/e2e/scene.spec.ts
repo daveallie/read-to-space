@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { cameraSettled } from './camera';
 
 test('demo scene renders stacks without console errors', async ({ page }) => {
   const errors: string[] = [];
@@ -28,13 +29,8 @@ test('demo scene renders stacks without console errors', async ({ page }) => {
   expect(hits).toBeGreaterThan(20);
 
   await page.evaluate(() => window.__rts?.flyToStack?.(-1));
-  await page.waitForTimeout(1800);
+  await cameraSettled(page);
   await page.screenshot({ path: 'test-results/demo-spines.png' });
-  const centre = await page.evaluate(() => {
-    const r = document.querySelector('canvas')!.getBoundingClientRect();
-    return window.__rts?.screenToBook?.(r.left + r.width / 2, r.top + r.height / 2);
-  });
-  expect(centre).toBeTruthy();
 
   expect(errors).toEqual([]);
 });

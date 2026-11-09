@@ -57,7 +57,7 @@ export function layoutStack(books: StackBook[], x: number): Placement[] {
 }
 
 export function groupX(index: number, count: number): number {
-  return (index - (count - 1) / 2) * 0.75;
+  return (index - (count - 1) / 2) * 0.35;
 }
 
 export function computeStats(books: StackBook[]): Stats {

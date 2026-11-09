@@ -23,13 +23,13 @@ describe('sceneLayout', () => {
     const c = at(2026);
     const l = sceneLayout([a, b, c], { kind: 'years' }, T);
     expect(l.stacks.map((s) => s.key)).toEqual(['2025', '2026']);
-    expect(l.placements.get(a.id)!.x).toBeCloseTo(-0.375, 1);
-    expect(l.placements.get(c.id)!.x).toBeCloseTo(0.375, 1);
+    expect(l.placements.get(a.id)!.x).toBeCloseTo(-0.175, 1);
+    expect(l.placements.get(c.id)!.x).toBeCloseTo(0.175, 1);
     expect(l.stackIndex.get(b.id)).toBe(0);
     expect(l.stackIndex.get(c.id)).toBe(1);
     expect(l.maxHeight).toBeCloseTo(0.04, 6);
-    expect(l.minX).toBeCloseTo(-0.375, 6);
-    expect(l.maxX).toBeCloseTo(0.375, 6);
+    expect(l.minX).toBeCloseTo(-0.175, 6);
+    expect(l.maxX).toBeCloseTo(0.175, 6);
   });
 
   test('books outside the view get no placement', () => {

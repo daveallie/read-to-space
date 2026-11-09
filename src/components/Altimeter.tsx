@@ -8,8 +8,8 @@ import { CHECKPOINTS, gaugePosition } from '@/lib/domain/checkpoints';
 import { todayLocal } from '@/lib/domain/dates';
 import type { StackBook } from '@/lib/domain/types';
 import { formatHeight } from '@/lib/domain/format';
-import { canvasAspect, flyHome, frameStack, useCameraTween } from './scene/cameraRig';
-import { sceneLayout, viewFraming } from './scene/layout';
+import { canvasAspect, flyHome, useCameraTween, yearStackPose } from './scene/cameraRig';
+import { sceneLayout } from './scene/layout';
 
 const MIN_GAP = 0.03;
 const COLUMN_PX = 22;
@@ -82,7 +82,7 @@ export function Altimeter({ books, compact = false }: { books: StackBook[]; comp
           flyTo(null);
           const stack = view.kind === 'years' ? layout.stacks.find((st) => st.key === String(year)) : undefined;
           if (!stack) return flyHome(layout, view, canvasAspect());
-          tweenTo(frameStack(stack.x, stack.height, Math.max(2.5, viewFraming(layout, view).minDist / 3), canvasAspect()));
+          tweenTo(yearStackPose(layout, stack, canvasAspect()));
         }}
         style={{
           position: 'absolute',

@@ -1,6 +1,8 @@
 import { expect, test } from '@playwright/test';
+import { cameraSettled } from './camera';
 
 test('year selection: untick, Last 5 / All / Clear, and persistence', async ({ page }) => {
+  test.slow();
   await page.goto('/demo');
   await page.waitForFunction(() => window.__rts?.ready === true, undefined, { timeout: 30_000 });
 
@@ -35,7 +37,8 @@ test('year selection: untick, Last 5 / All / Clear, and persistence', async ({ p
 
   await panel.getByRole('button', { name: 'All', exact: true }).click();
   await panel.getByRole('button', { name: 'Years', exact: true }).click();
-  await page.waitForTimeout(1500);
+  await expect(stackLabels).toHaveCount(shown);
+  await cameraSettled(page);
   await page.screenshot({ path: 'test-results/years-desktop.png' });
 });
 
@@ -53,7 +56,7 @@ test.describe('phone', () => {
     await panel.getByRole('checkbox', { checked: true }).first().uncheck();
     await expect(stacks).toHaveCount(before - 1);
     await panel.getByRole('button', { name: 'Clear', exact: true }).scrollIntoViewIfNeeded();
-    await page.waitForTimeout(1500);
+    await cameraSettled(page);
     await page.screenshot({ path: 'test-results/years-phone.png' });
   });
 });

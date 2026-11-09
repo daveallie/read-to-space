@@ -13,7 +13,7 @@ const ALTIMETER_PX = 280;
 const _base = new Vector3();
 const _top = new Vector3();
 
-const tallest = (l: SceneLayout) => l.stacks.reduce((a, s) => (s.height > a.height ? s : a), { x: 0, height: 0 });
+export const tallest = (l: SceneLayout) => l.stacks.reduce((a, s) => (s.height > a.height ? s : a), { x: 0, height: 0, label: '' });
 
 /** Swaps the scene labels for one pin once the stacks are too small on screen to read. */
 export function StackPinProjector({
@@ -51,10 +51,12 @@ export function StackPinProjector({
 
 export function StackPin({
   pinRef,
+  label,
   height,
   onClick,
 }: {
   pinRef: RefObject<HTMLDivElement | null>;
+  label: string;
   height: number;
   onClick: () => void;
 }) {
@@ -82,7 +84,7 @@ export function StackPin({
           boxShadow: '0 1px 4px rgba(0,0,0,.4)',
         }}
       >
-        Your stack · {formatHeight(height)}
+        {label} · {formatHeight(height)}
       </button>
     </div>
   );

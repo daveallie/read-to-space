@@ -43,7 +43,7 @@ test('altimeter notches fly the camera to each checkpoint altitude and back to t
   await poll(page).toBeGreaterThan(50000);
   await shot('karman');
 
-  const pin = page.locator('[data-testid=stack-pin]').getByRole('button', { name: /Your stack/ });
+  const pin = page.locator('[data-testid=stack-pin]').getByRole('button', { name: /^\d{4} · / });
   await expect(pin).toBeVisible();
   await expect(page.locator('[data-label=stack]').first()).toBeHidden();
   await pin.click();

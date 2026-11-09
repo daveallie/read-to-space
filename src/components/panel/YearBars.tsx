@@ -31,7 +31,6 @@ export function YearBars({ years, visible, selected, onSelect, onChange }: Props
           Clear
         </button>
       </div>
-      {visible.length === 0 && <div className={s.muted}>Tick some years to compare</div>}
       {years.map((y) => {
         const n = Number(y.key);
         return (

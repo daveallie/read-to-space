@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { makeBook } from '../helpers/book';
-import { computeStats, groupsFor, layoutStack, sameDateHeight, yearOnlyCount } from '@/lib/domain/stacks';
+import { computeStats, groupsFor, groupX, layoutStack, sameDateHeight, yearOnlyCount } from '@/lib/domain/stacks';
 import type { Precision } from '@/lib/domain/types';
 
 const T = { year: 2026, month: 11, day: 9 };
@@ -15,6 +15,11 @@ describe('stacks', () => {
     const bs = [d(2022, 3), d(2023, 1), d(2024, 5)];
     expect(groupsFor(bs, { kind: 'years' }, T, [2024, 2022]).map((g) => g.key)).toEqual(['2022', '2024']);
     expect(groupsFor(bs, { kind: 'years' }, T, [])).toEqual([]);
+  });
+  test('stacks sit 0.35 m apart, centred on zero', () => {
+    expect(groupX(0, 4)).toBeCloseTo(-0.525, 6);
+    expect(groupX(3, 4) - groupX(2, 4)).toBeCloseTo(0.35, 6);
+    expect(groupX(0, 1)).toBe(0);
   });
   test('undated books only in all', () => {
     const u = makeBook({ finish: { year: null, month: null, day: null, precision: 'none' } });

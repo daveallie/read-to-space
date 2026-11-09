@@ -4,6 +4,8 @@ const port = Number(process.env.E2E_PORT ?? 3000);
 
 export default defineConfig({
   testDir: 'tests/e2e',
+  // Parallel software-GL pages starve each other; 30 s is too tight for the heavier scenes.
+  timeout: 60_000,
   webServer: {
     command: `npx next dev -p ${port}`,
     port,

@@ -21,7 +21,7 @@ import { Person } from './Person';
 import { PoppedBook } from './PoppedBook';
 import { SameDateMarkers } from './SameDateMarkers';
 import { LabelLayer, LabelProjector, type SceneLabel } from './SceneLabels';
-import { StackPin, StackPinProjector } from './StackPin';
+import { StackPin, StackPinProjector, tallest } from './StackPin';
 import { exposeTestHooks } from './testHooks';
 
 function stackLabels(layout: SceneLayout): SceneLabel[] {
@@ -130,6 +130,7 @@ export function SceneRoot({ library, autoRotate = false, dpr = [1, 2] }: Props) 
   const [today] = useState(todayLocal);
   const { visible } = useVisibleYears(library.books);
   const layout = useMemo(() => sceneLayout(library.books, view, today, visible), [library.books, view, today, visible]);
+  const pinned = tallest(layout);
   const labels = useMemo(() => [...checkpointLabels(layout), ...stackLabels(layout)], [layout]);
   const labelRegistry = useRef(new Map<string, HTMLDivElement>());
   const labelsWrap = useRef<HTMLDivElement>(null);
@@ -182,7 +183,7 @@ export function SceneRoot({ library, autoRotate = false, dpr = [1, 2] }: Props) 
       <div ref={labelsWrap}>
         <LabelLayer labels={labels} registry={labelRegistry} />
       </div>
-      <StackPin pinRef={pin} height={layout.maxHeight} onClick={goHome} />
+      <StackPin pinRef={pin} label={view.kind === 'years' ? pinned.label : 'Your stack'} height={layout.maxHeight} onClick={goHome} />
     </div>
   );
 }

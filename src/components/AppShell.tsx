@@ -1,7 +1,7 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import { useEffect, useRef, useState, type PointerEvent } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { clearCachedLibrary } from '@/lib/client/libraryCache';
 import { usePhone } from '@/lib/client/usePhone';
 import { useUI } from '@/lib/client/store';
@@ -140,15 +140,19 @@ export function AppShell({ source }: { source: 'api' | 'demo' }) {
   const username = library?.username;
   const view = useUI((st) => st.view);
   const { all, visible } = useVisibleYears(library?.books ?? []);
+  const selectedYears = useUI((st) => st.selectedYears);
+  const saved = useMemo(() => (username === undefined ? null : loadYears(username)), [username]);
+  const loadedFor = useUI((st) => st.yearsLoadedFor);
+  // Hold the scene back until the saved selection is in the store, so it frames once, correctly.
+  const selectionReady = username !== undefined && (loadedFor === username || JSON.stringify(saved) === JSON.stringify(selectedYears));
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (username === undefined) return;
-    const saved = loadYears(username);
-    if (saved) useUI.getState().setSelectedYears(saved);
+    useUI.getState().loadSelectedYears(username, saved);
     return useUI.subscribe((st, prev) => {
       if (st.selectedYears !== prev.selectedYears) saveYears(username, st.selectedYears);
     });
-  }, [username]);
+  }, [username, saved]);
 
   return (
     <main className={s.shell}>
@@ -157,8 +161,8 @@ export function AppShell({ source }: { source: 'api' | 'demo' }) {
         style={{ cursor: pointing ? 'pointer' : undefined }}
       >
         <SceneRoot
-          key={library ? 'library' : 'empty'}
-          library={library ?? EMPTY}
+          key={library && selectionReady ? 'library' : 'empty'}
+          library={library && selectionReady ? library : EMPTY}
           autoRotate={loading}
           dpr={phone ? [1, 1.5] : [1, 2]}
         />
