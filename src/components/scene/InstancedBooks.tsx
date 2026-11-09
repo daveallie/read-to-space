@@ -23,6 +23,7 @@ import { COARSE_ATLAS, DESKTOP_ATLAS, planAtlas } from './atlasLayout';
 import { atlasAttributes, atlasUniforms, BookAtlas, FACE_KIND, patchAtlasShader, sameAtlasContent, type AtlasUniforms } from './bookAtlas';
 import { bookPointerHandlers } from './bookPointer';
 import { CoverStore } from './coverStore';
+import { useHoverFollowsCamera } from './hoverFollowsCamera';
 import { paletteColour } from './colours';
 import type { SceneLayout } from './layout';
 import { viewTest } from './nearSet';
@@ -325,10 +326,9 @@ export function InstancedBooks({ books, layout, colourMode, onSettled, children 
     if (mesh) touched(mesh);
   });
 
-  const pointer = useMemo(
-    () => bookPointerHandlers((e) => (e.instanceId === undefined ? null : (books[e.instanceId]?.id ?? null))),
-    [books],
-  );
+  const pointer = useMemo(() => bookPointerHandlers(), []);
+  const userData = useMemo(() => ({ bookIds: books.map((b) => b.id) }), [books]);
+  useHoverFollowsCamera();
 
   const value = useMemo<BooksContextValue>(
     () => ({
@@ -382,6 +382,7 @@ export function InstancedBooks({ books, layout, colourMode, onSettled, children 
           castShadow
           receiveShadow
           frustumCulled={false}
+          userData={userData}
           {...pointer}
         />
       )}

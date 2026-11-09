@@ -308,7 +308,7 @@ export function DetailedBooks() {
     };
   }, []);
 
-  const pointer = useMemo(() => bookPointerHandlers((e) => (e.object.userData.bookId as string | undefined) ?? null), []);
+  const pointer = useMemo(() => bookPointerHandlers(), []);
 
   return (
     <group name="detailed-books">

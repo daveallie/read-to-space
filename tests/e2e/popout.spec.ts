@@ -50,9 +50,8 @@ test('a real click pops a book; changing view puts it back', async ({ page }) =>
   await page.goto('/demo');
   await page.waitForFunction(() => window.__rts?.ready === true, undefined, { timeout: 30_000 });
   await page.evaluate(() => window.__rts?.flyToStack?.(-1));
+  // Books may still be swapping from instanced to detailed meshes; the click must pick the hovered one regardless.
   await cameraSettled(page);
-  // Books swap between instanced and detailed meshes as they come near; click only once that has settled.
-  await expect.poll(() => page.evaluate(() => window.__rts!.detailStatus!().onScreenInstanced), { timeout: 15_000 }).toBe(0);
   const centre = await page.evaluate(() => {
     const r = document.querySelector('canvas')!.getBoundingClientRect();
     const x = r.left + r.width / 2;
@@ -65,17 +64,8 @@ test('a real click pops a book; changing view puts it back', async ({ page }) =>
   await page.mouse.move(centre.x, centre.y);
   await expect(page.getByTestId('book-tooltip')).toContainText(book!.title);
   const card = page.getByTestId('book-card');
-  // Under CPU load the click is occasionally resolved against a stale hit; a real click should still pop the hovered book.
-  await expect(async () => {
-    if (await card.isVisible()) {
-      await page.keyboard.press('Escape');
-      await expect(card).toBeHidden();
-      await page.mouse.move(centre.x + 1, centre.y);
-      await page.mouse.move(centre.x, centre.y);
-    }
-    await page.mouse.click(centre.x, centre.y);
-    await expect(card).toContainText(book!.title, { timeout: 2_000 });
-  }).toPass({ timeout: 20_000 });
+  await page.mouse.click(centre.x, centre.y);
+  await expect(card).toContainText(book!.title);
   await expect(page.locator('[data-label] > *').first()).toBeHidden();
   await page.waitForTimeout(1200);
   await page.screenshot({ path: 'test-results/popout-click.png' });

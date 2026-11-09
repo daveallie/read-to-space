@@ -1,7 +1,7 @@
 'use client';
 
 import { OrbitControls } from '@react-three/drei';
-import { Canvas, useThree } from '@react-three/fiber';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Frustum, Matrix4, Raycaster, Vector2, Vector3, type Material, type Mesh, type MeshStandardMaterial, type Vector3Tuple } from 'three';
 import { useUI } from '@/lib/client/store';
@@ -13,6 +13,7 @@ import type { Library } from '@/lib/domain/types';
 import { Atmosphere } from './Atmosphere';
 import { CAMERA_DIR, CameraRig, canvasAspect, flyHome, flySeq, FOV, takePendingFly, TWEEN_MS, useCameraTween, viewPose } from './cameraRig';
 import { checkpointLabels, CheckpointLines } from './CheckpointLines';
+import { bookIdAt } from './bookPointer';
 import { DetailedBooks } from './DetailedBooks';
 import { InstancedBooks, useBooks } from './InstancedBooks';
 import { Landmarks } from './Landmarks';
@@ -70,12 +71,17 @@ function ViewFramer({ layout, view }: { layout: SceneLayout; view: View }) {
 
 function TestHooks() {
   const { camera, gl, scene } = useThree();
-  const { meshRef, books, layout } = useBooks();
+  const { meshRef, layout } = useBooks();
   const { tweenTo } = useCameraTween();
+  const frames = useRef(0);
+  useFrame(() => {
+    frames.current++;
+  });
 
   useEffect(() => {
     const raycaster = new Raycaster();
     exposeTestHooks({
+      frames: () => frames.current,
       screenToBook(x, y) {
         const mesh = meshRef.current;
         if (!mesh) return null;
@@ -83,9 +89,7 @@ function TestHooks() {
         raycaster.setFromCamera(new Vector2(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1), camera);
         const detailed = scene.getObjectByName('detailed-books');
         const hit = raycaster.intersectObjects(detailed ? [mesh, detailed] : [mesh])[0];
-        if (!hit) return null;
-        if (hit.object === mesh) return hit.instanceId === undefined ? null : books[hit.instanceId].id;
-        return (hit.object.userData.bookId as string | undefined) ?? null;
+        return hit ? bookIdAt(hit) : null;
       },
       flyToStack(index) {
         const s = layout.stacks.at(index);
@@ -113,7 +117,7 @@ function TestHooks() {
         return { detailed: detailed.length, onScreen, onScreenInstanced, untextured };
       },
     });
-  }, [camera, gl, scene, meshRef, books, layout, tweenTo]);
+  }, [camera, gl, scene, meshRef, layout, tweenTo]);
 
   return null;
 }

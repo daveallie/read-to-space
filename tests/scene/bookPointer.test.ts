@@ -1,0 +1,93 @@
+import type { ThreeEvent } from '@react-three/fiber';
+import { Object3D, PerspectiveCamera } from 'three';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { bookIdAt, bookPointerHandlers, CameraWatch } from '@/components/scene/bookPointer';
+import { useUI } from '@/lib/client/store';
+
+const detailed = (id: string) => Object.assign(new Object3D(), { userData: { bookId: id } });
+const instanced = Object.assign(new Object3D(), { userData: { bookIds: ['a', 'b', 'c'] } });
+
+interface Hit {
+  object: Object3D;
+  instanceId?: number;
+  distance: number;
+}
+
+const event = (delivered: Hit, intersections: Hit[], x = 100, y = 100, pointerId = 1) =>
+  ({
+    ...delivered,
+    eventObject: delivered.object,
+    pointerId,
+    nativeEvent: { offsetX: x, offsetY: y },
+    intersections,
+    stopPropagation() {},
+  }) as unknown as ThreeEvent<PointerEvent>;
+
+beforeEach(() => useUI.setState({ poppedId: null, hoveredId: null }));
+
+describe('bookIdAt', () => {
+  it('reads detailed meshes and instances', () => {
+    expect(bookIdAt({ object: detailed('x') })).toBe('x');
+    expect(bookIdAt({ object: instanced, instanceId: 2 })).toBe('c');
+    expect(bookIdAt({ object: instanced })).toBeNull();
+    expect(bookIdAt({ object: new Object3D() })).toBeNull();
+  });
+});
+
+describe('book click', () => {
+  it('pops the nearest book under the pointer', () => {
+    const h = bookPointerHandlers();
+    const near = { object: instanced, instanceId: 1, distance: 1 };
+    const hits = [near, { object: detailed('x'), distance: 2 }];
+    h.onPointerDown(event(near, hits));
+    h.onPointerUp(event(near, hits));
+    expect(useUI.getState().poppedId).toBe('b');
+  });
+
+  it('pops the book pressed as an instance and released as a detailed mesh', () => {
+    // R3F's onClick would skip the new detailed mesh (not hit at pointer-down) and click the book behind it.
+    const instance = { object: instanced, instanceId: 1, distance: 1.02 };
+    const behind = { object: detailed('x'), distance: 1.05 };
+    bookPointerHandlers().onPointerDown(event(instance, [instance, behind]));
+    const swapped = { object: detailed('b'), distance: 1.02 };
+    bookPointerHandlers().onPointerUp(event(behind, [swapped, behind]));
+    expect(useUI.getState().poppedId).toBe('b');
+  });
+
+  it('ignores drags, other pointers and releases without a press on a book', () => {
+    const h = bookPointerHandlers();
+    const hit = { object: detailed('x'), distance: 1 };
+    h.onPointerDown(event(hit, [hit]));
+    h.onPointerUp(event(hit, [hit], 110, 100));
+    h.onPointerDown(event(hit, [hit]));
+    h.onPointerUp(event(hit, [hit], 100, 100, 2));
+    h.onPointerUp(event(hit, [hit]));
+    expect(useUI.getState().poppedId).toBeNull();
+  });
+
+  it('puts a popped book back on a click on any book', () => {
+    useUI.setState({ poppedId: 'b' });
+    const h = bookPointerHandlers();
+    const hit = { object: detailed('x'), distance: 1 };
+    h.onPointerDown(event(hit, [hit]));
+    h.onPointerUp(event(hit, [hit]));
+    expect(useUI.getState().poppedId).toBeNull();
+  });
+});
+
+describe('CameraWatch', () => {
+  it('reports a change only when the rendered camera moves', () => {
+    const camera = new PerspectiveCamera(45, 1.5, 0.1, 100);
+    camera.updateMatrixWorld();
+    const watch = new CameraWatch();
+    watch.changed(camera);
+    expect(watch.changed(camera)).toBe(false);
+    camera.position.x = 1;
+    camera.updateMatrixWorld();
+    expect(watch.changed(camera)).toBe(true);
+    expect(watch.changed(camera)).toBe(false);
+    camera.aspect = 1;
+    camera.updateProjectionMatrix();
+    expect(watch.changed(camera)).toBe(true);
+  });
+});

@@ -2,6 +2,8 @@ import type { AtlasStatus } from './bookAtlas';
 
 export interface RtsHooks {
   ready: boolean;
+  /** Frames rendered so far; a sample taken without frames in between can't show movement. */
+  frames?(): number;
   screenToBook?(x: number, y: number): string | null;
   /** Close-up of the top of a stack (negative index counts from the end). */
   flyToStack?(index: number): void;
