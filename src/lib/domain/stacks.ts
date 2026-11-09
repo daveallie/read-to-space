@@ -1,0 +1,75 @@
+import { countsBySameDate, type Today } from './dates';
+import { hashSeed, mulberry32 } from './random';
+import type { StackBook } from './types';
+
+export type View = { kind: 'all' } | { kind: 'years' } | { kind: 'months'; year: number };
+
+export interface Group { key: string; label: string; books: StackBook[]; height: number }
+
+export interface Placement { x: number; y: number; z: number; rotY: number }
+
+export interface Stats { books: number; pages: number; height: number; estimated: number }
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+const heightOf = (books: StackBook[]) => books.reduce((s, b) => s + b.dims.thickness, 0);
+
+const group = (key: string, label: string, books: StackBook[]): Group => ({ key, label, books, height: heightOf(books) });
+
+export function groupsFor(books: StackBook[], view: View, today: Today): Group[] {
+  if (view.kind === 'all') return [group('all', 'All time', books)];
+
+  if (view.kind === 'years') {
+    const years = books.map((b) => b.finish.year).filter((y): y is number => y !== null);
+    const min = Math.min(today.year, ...years);
+    const max = Math.max(today.year, ...years);
+    const out: Group[] = [];
+    for (let y = min; y <= max; y++) out.push(group(String(y), String(y), books.filter((b) => b.finish.year === y)));
+    return out;
+  }
+
+  const last = view.year === today.year ? today.month : 12;
+  const out: Group[] = [];
+  for (let m = 1; m <= last; m++) {
+    const inMonth = books.filter((b) => b.finish.year === view.year && b.finish.month === m && b.finish.precision !== 'year');
+    out.push(group(`${view.year}-${String(m).padStart(2, '0')}`, MONTHS[m - 1], inMonth));
+  }
+  return out;
+}
+
+export function yearOnlyCount(books: StackBook[], year: number): number {
+  return books.filter((b) => b.finish.precision === 'year' && b.finish.year === year).length;
+}
+
+export function layoutStack(books: StackBook[], x: number): Placement[] {
+  let top = 0;
+  return books.map((b) => {
+    const rnd = mulberry32(hashSeed(b.id));
+    const t = b.dims.thickness;
+    const p = {
+      x: x + (rnd() * 2 - 1) * 0.008,
+      y: top + t / 2,
+      z: (rnd() * 2 - 1) * 0.008,
+      rotY: (rnd() * 2 - 1) * 0.07,
+    };
+    top += t;
+    return p;
+  });
+}
+
+export function groupX(index: number, count: number): number {
+  return (index - (count - 1) / 2) * 0.75;
+}
+
+export function computeStats(books: StackBook[]): Stats {
+  return {
+    books: books.length,
+    pages: books.reduce((s, b) => s + b.pages, 0),
+    height: heightOf(books),
+    estimated: books.filter((b) => b.pagesEstimated).length,
+  };
+}
+
+export function sameDateHeight(books: StackBook[], year: number, today: Today): number {
+  return heightOf(books.filter((b) => b.finish.year === year && countsBySameDate(b.finish, today)));
+}
