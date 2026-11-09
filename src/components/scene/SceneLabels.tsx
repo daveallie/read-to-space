@@ -12,7 +12,7 @@ export type LabelRegistry = RefObject<Map<string, HTMLDivElement>>;
 
 const KIND_STYLE: Record<LabelKind, CSSProperties> = {
   checkpoint: {
-    transform: 'translate(-100%, -115%)',
+    transform: 'translate(6px, -50%)',
     fontSize: 11,
     color: '#fff',
     background: 'rgba(10,14,40,.55)',

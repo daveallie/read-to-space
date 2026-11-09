@@ -1,7 +1,7 @@
 'use client';
 
 import { useFrame } from '@react-three/fiber';
-import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react';
+import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import {
   BoxGeometry,
   Color,
@@ -17,7 +17,7 @@ import {
 import { seriesColours, type ColourMode } from '@/lib/domain/colour';
 import type { Placement } from '@/lib/domain/stacks';
 import type { StackBook } from '@/lib/domain/types';
-import { dropIn, moveTo, poseAt, type Tween } from './animation';
+import { poseAt, StackMotion } from './animation';
 import { paletteColour } from './colours';
 import type { SceneLayout } from './layout';
 
@@ -27,9 +27,9 @@ export interface BooksContextValue {
   layout: SceneLayout;
   meshRef: RefObject<InstancedMesh | null>;
   /** Resting placement in the current view; null when the book isn't in it. */
-  targetFor(id: string): Placement | null;
+  targetFor(id: string): Readonly<Placement> | null;
   /** Current, possibly mid-animation, pose; null when the book isn't in the view. */
-  poseOf(id: string): Placement | null;
+  poseOf(id: string): Readonly<Placement> | null;
   setHidden(id: string, hidden: boolean): void;
   colourOf(id: string): string;
 }
@@ -66,6 +66,8 @@ function bookMaterial(): MeshStandardMaterial {
   return m;
 }
 
+const copy = (p: Placement | undefined): Readonly<Placement> | null => (p ? { ...p } : null);
+
 const ZERO = new Matrix4().makeScale(0, 0, 0);
 const UP = new Vector3(0, 1, 0);
 const _m = new Matrix4();
@@ -86,8 +88,8 @@ export function InstancedBooks({ books, layout, colourMode, onSettled, children 
   const meshRef = useRef<InstancedMesh | null>(null);
   const geometry = useMemo(() => bookGeometry(), []);
   const material = useMemo(() => bookMaterial(), []);
-  const poses = useRef(new Map<string, Placement>());
-  const tweens = useRef(new Map<string, Tween>());
+  const [motion] = useState(() => new StackMotion());
+  const { poses, tweens } = motion;
   const hidden = useRef(new Set<string>());
   const settled = useRef(false);
 
@@ -99,7 +101,7 @@ export function InstancedBooks({ books, layout, colourMode, onSettled, children 
   const writeMatrix = useCallback(
     (mesh: InstancedMesh, i: number) => {
       const b = books[i];
-      const pose = poses.current.get(b.id);
+      const pose = poses.get(b.id);
       if (!pose || !shown(b.id)) {
         mesh.setMatrixAt(i, ZERO);
         return;
@@ -108,7 +110,7 @@ export function InstancedBooks({ books, layout, colourMode, onSettled, children 
       _m.compose(_p.set(pose.x, pose.y, pose.z), _q, _s.set(b.dims.length, b.dims.thickness, b.dims.width));
       mesh.setMatrixAt(i, _m);
     },
-    [books, shown],
+    [books, poses, shown],
   );
 
   const touched = (mesh: InstancedMesh) => {
@@ -118,25 +120,12 @@ export function InstancedBooks({ books, layout, colourMode, onSettled, children 
   };
 
   useLayoutEffect(() => {
-    const now = performance.now();
-    const ids = new Set(books.map((b) => b.id));
-    for (const id of [...poses.current.keys()]) if (!ids.has(id)) poses.current.delete(id);
-    tweens.current.clear();
-    for (const b of books) {
-      const to = layout.placements.get(b.id);
-      if (!to) continue;
-      const index = layout.stackIndex.get(b.id) ?? 0;
-      const from = poses.current.get(b.id);
-      const t = from ? moveTo(from, to, index, now) : dropIn(to, index, now);
-      tweens.current.set(b.id, t);
-      poses.current.set(b.id, t.from);
-    }
-    settled.current = false;
+    if (motion.apply(books.map((b) => b.id), layout, performance.now())) settled.current = false;
     const mesh = meshRef.current;
     if (!mesh) return;
     books.forEach((_, i) => writeMatrix(mesh, i));
     touched(mesh);
-  }, [books, layout, writeMatrix]);
+  }, [books, layout, motion, writeMatrix]);
 
   useLayoutEffect(() => {
     const mesh = meshRef.current;
@@ -158,7 +147,7 @@ export function InstancedBooks({ books, layout, colourMode, onSettled, children 
 
   useFrame(() => {
     const mesh = meshRef.current;
-    if (tweens.current.size === 0) {
+    if (tweens.size === 0) {
       if (!settled.current) {
         settled.current = true;
         mesh?.computeBoundingSphere();
@@ -167,10 +156,10 @@ export function InstancedBooks({ books, layout, colourMode, onSettled, children 
       return;
     }
     const now = performance.now();
-    for (const [id, t] of tweens.current) {
+    for (const [id, t] of tweens) {
       const { pose, done } = poseAt(t, now);
-      poses.current.set(id, pose);
-      if (done) tweens.current.delete(id);
+      poses.set(id, pose);
+      if (done) tweens.delete(id);
       const i = bookIndex.get(id);
       if (mesh && i !== undefined) writeMatrix(mesh, i);
     }
@@ -183,8 +172,8 @@ export function InstancedBooks({ books, layout, colourMode, onSettled, children 
       bookIndex,
       layout,
       meshRef,
-      targetFor: (id) => layout.placements.get(id) ?? null,
-      poseOf: (id) => (layout.placements.has(id) ? (poses.current.get(id) ?? null) : null),
+      targetFor: (id) => copy(layout.placements.get(id)),
+      poseOf: (id) => (layout.placements.has(id) ? copy(poses.get(id)) : null),
       setHidden(id, h) {
         if (h) hidden.current.add(id);
         else hidden.current.delete(id);
@@ -199,7 +188,7 @@ export function InstancedBooks({ books, layout, colourMode, onSettled, children 
         return i === undefined ? '#ffffff' : paletteColour(books[i], colourMode, series);
       },
     }),
-    [books, bookIndex, layout, writeMatrix, colourMode, series],
+    [books, bookIndex, layout, poses, writeMatrix, colourMode, series],
   );
 
   return (

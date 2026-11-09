@@ -1,5 +1,5 @@
 import { useFrame, useThree } from '@react-three/fiber';
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import type { Vector3 } from 'three';
 import { create } from 'zustand';
 import { easeInOutCubic } from './animation';
@@ -18,13 +18,27 @@ export function useCameraTween(): { tweenTo: (pose: CameraPose) => void } {
   return { tweenTo };
 }
 
-interface Controls { target: Vector3; update(): void }
+interface Controls {
+  target: Vector3;
+  update(): void;
+  addEventListener(type: 'start', fn: () => void): void;
+  removeEventListener(type: 'start', fn: () => void): void;
+}
 
 export function CameraRig(): null {
   const camera = useThree((s) => s.camera);
   const controls = useThree((s) => s.controls) as unknown as Controls | null;
   const seen = useRef(useRequests.getState().seq);
   const active = useRef<{ from: CameraPose; to: CameraPose; start: number } | null>(null);
+
+  useEffect(() => {
+    if (!controls) return;
+    const cancel = () => {
+      active.current = null;
+    };
+    controls.addEventListener('start', cancel);
+    return () => controls.removeEventListener('start', cancel);
+  }, [controls]);
 
   useFrame(() => {
     if (!controls) return;

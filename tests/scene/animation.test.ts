@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { dropIn, easeInOutCubic, moveTo, poseAt } from '@/components/scene/animation';
+import { dropIn, easeInOutCubic, moveTo, poseAt, StackMotion } from '@/components/scene/animation';
 
 const to = { x: 1, y: 0.5, z: 0, rotY: 0.1 };
 
@@ -28,5 +28,31 @@ describe('animation', () => {
     expect(mid.x).toBeCloseTo(0.5, 6);
     expect(mid.y).toBeCloseTo(0.75, 6);
     expect(poseAt(t, 930)).toEqual({ pose: to, done: true });
+  });
+});
+
+describe('StackMotion', () => {
+  const layout = (x: number) => ({
+    placements: new Map([['a', { x, y: 0.01, z: 0, rotY: 0 }]]),
+    stackIndex: new Map([['a', 0]]),
+  });
+
+  test('re-applying the same layout (StrictMode double effect) keeps the drop-in', () => {
+    const m = new StackMotion();
+    const l = layout(0);
+    expect(m.apply(['a'], l, 0)).toBe(true);
+    expect(m.apply(['a'], l, 5)).toBe(false);
+    const t = m.tweens.get('a')!;
+    expect(t.dur).toBe(650);
+    expect(t.from.y).toBeCloseTo(2.51, 6);
+  });
+
+  test('a new layout moves books from their current pose', () => {
+    const m = new StackMotion();
+    m.apply(['a'], layout(0), 0);
+    m.apply(['a'], layout(1), 10);
+    const t = m.tweens.get('a')!;
+    expect(t.dur).toBe(900);
+    expect(t.to.x).toBe(1);
   });
 });
