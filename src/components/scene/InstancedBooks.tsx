@@ -20,7 +20,7 @@ import type { Placement } from '@/lib/domain/stacks';
 import type { StackBook } from '@/lib/domain/types';
 import { poseAt, StackMotion } from './animation';
 import { COARSE_ATLAS, DESKTOP_ATLAS, planAtlas } from './atlasLayout';
-import { atlasAttributes, atlasUniforms, BookAtlas, FACE_KIND, patchAtlasShader, type AtlasUniforms } from './bookAtlas';
+import { atlasAttributes, atlasUniforms, BookAtlas, FACE_KIND, patchAtlasShader, sameAtlasContent, type AtlasUniforms } from './bookAtlas';
 import { bookPointerHandlers } from './bookPointer';
 import { paletteColour } from './colours';
 import type { SceneLayout } from './layout';
@@ -125,6 +125,14 @@ export function InstancedBooks({ books, layout, colourMode, onSettled, children 
   const settled = useRef(false);
 
   const bookIndex = useMemo(() => new Map(books.map((b, i) => [b.id, i])), [books]);
+  const byBookId = useMemo(() => {
+    const m = new Map<number, number[]>();
+    books.forEach((b, i) => m.set(b.bookId, [...(m.get(b.bookId) ?? []), i]));
+    return m;
+  }, [books]);
+  // A refetched library with the same content keeps its painted atlas.
+  const [atlasBooks, setAtlasBooks] = useState(books);
+  if (atlasBooks !== books && !sameAtlasContent(atlasBooks, books)) setAtlasBooks(books);
   const series = useMemo(() => seriesColours(books), [books]);
   const coverColours = useRef(new Map<number, string>());
   const colourFor = useCallback(
@@ -184,27 +192,29 @@ export function InstancedBooks({ books, layout, colourMode, onSettled, children 
       const i = bookIndex.get(id);
       if (i === undefined) return;
       const bookId = books[i].bookId;
+      if (coverColours.current.get(bookId) === hex) return;
       coverColours.current.set(bookId, hex);
       if (colourMode !== 'cover') return;
       const mesh = meshRef.current;
-      books.forEach((b, j) => {
-        if (b.bookId !== bookId) return;
+      for (const j of byBookId.get(bookId) ?? []) {
         mesh?.setColorAt(j, _c.set(hex));
         atlasRef.current?.refreshSpine(j);
-      });
+      }
       if (mesh?.instanceColor) mesh.instanceColor.needsUpdate = true;
     },
-    [books, bookIndex, colourMode],
+    [books, bookIndex, byBookId, colourMode],
   );
   const latestCoverColour = useRef(applyCoverColour);
+  const latestBooks = useRef(books);
   useLayoutEffect(() => {
     latestCoverColour.current = applyCoverColour;
-  }, [applyCoverColour]);
+    latestBooks.current = books;
+  }, [applyCoverColour, books]);
 
   const atlasLayout = useMemo(() => {
-    const plan = planAtlas(books.length, coarse ? COARSE_ATLAS : DESKTOP_ATLAS);
-    return { plan, attributes: atlasAttributes(plan, books.length) };
-  }, [books.length, coarse]);
+    const plan = planAtlas(atlasBooks.length, coarse ? COARSE_ATLAS : DESKTOP_ATLAS);
+    return { plan, attributes: atlasAttributes(plan, atlasBooks.length) };
+  }, [atlasBooks.length, coarse]);
 
   useLayoutEffect(() => {
     const { spineRect, coverRect, page, spineBand } = atlasLayout.attributes;
@@ -214,26 +224,30 @@ export function InstancedBooks({ books, layout, colourMode, onSettled, children 
     geometry.setAttribute('aSpineBand', spineBand);
   }, [geometry, atlasLayout]);
 
-  useEffect(() => {
+  // A layout effect, so no frame draws new books with the previous library's cells.
+  useLayoutEffect(() => {
     const atlas = new BookAtlas({
       renderer: gl,
-      books,
+      books: atlasBooks,
       ...atlasLayout,
       detailSpineWidth: coarse ? SPINE_WIDTH / 2 : SPINE_WIDTH,
-      colourOf: (i) => latestColour.current(books[i]),
-      onCoverColour: (i, hex) => latestCoverColour.current(books[i].id, hex),
+      colourOf: (i) => latestColour.current(latestBooks.current[i]),
+      onCoverColour: (i, hex) => latestCoverColour.current(latestBooks.current[i].id, hex),
     });
     atlas.bind(uniforms);
     atlasRef.current = atlas;
     lastRank.current = -Infinity;
     exposeTestHooks({ atlasStatus: () => atlas.status() });
+    const restored = () => atlas.contextRestored();
+    gl.domElement.addEventListener('webglcontextrestored', restored);
     return () => {
+      gl.domElement.removeEventListener('webglcontextrestored', restored);
       atlas.dispose();
       atlasRef.current = null;
       uniforms.uSpineAtlas.value = null;
       uniforms.uCoverAtlas.value = null;
     };
-  }, [gl, books, atlasLayout, coarse, uniforms]);
+  }, [gl, atlasBooks, atlasLayout, coarse, uniforms]);
 
   useEffect(() => {
     lastRank.current = -Infinity;

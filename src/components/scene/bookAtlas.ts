@@ -13,10 +13,10 @@ import {
 import type { StackBook } from '@/lib/domain/types';
 import { cellRect, type AtlasPlan, type SheetLayout } from './atlasLayout';
 import { COVER, PaintQueue, SPINE } from './paintQueue';
-import { averageColour, drawCover, drawSpine, loadCover, spineBand, spineLayoutHeight } from './textures';
+import { coverSrc } from '@/lib/hardcover/coverHosts';
+import { averageColour, drawCover, drawSpine, spineBand, spineLayoutHeight } from './textures';
 
 const MAX_COVER_LOADS = 6;
-const MIP_MS = 250;
 const MAX_CELLS_PER_FRAME = 64;
 
 export interface AtlasAttributes {
@@ -135,22 +135,29 @@ if (vAtlasKind > 0.5) {
   vec2 fade = isCover ? uCoverFade : uSpineFade;
   vec2 dx = atlasDx * size;
   vec2 dy = atlasDy * size;
-  float lod = max(0.0, 0.5 * log2(max(dot(dx, dx), dot(dy, dy))));
-  vec3 uv = vec3(vAtlasRect.xy + clamp(vAtlasCell, 0.0, 1.0) * vAtlasRect.zw, vAtlasLayer);
+  // Only the levels each cell uploads itself exist; fade.y is the last of them.
+  float lod = clamp(0.5 * log2(max(dot(dx, dx), dot(dy, dy))), 0.0, fade.y);
+  // Keep the filter footprint (half a texel of this mip level) inside the cell so neighbouring cells never bleed in.
+  vec2 inset = min(0.5 * exp2(lod) / size, 0.5 * vAtlasRect.zw);
+  vec3 uv = vec3(vAtlasRect.xy + clamp(vAtlasCell * vAtlasRect.zw, inset, vAtlasRect.zw - inset), vAtlasLayer);
   vec4 cell = isCover ? textureLod(uCoverAtlas, uv, lod) : textureLod(uSpineAtlas, uv, lod);
   diffuseColor.rgb = mix(cell.rgb, diffuseColor.rgb, smoothstep(fade.x, fade.y, lod));
 }`,
     );
 }
 
+interface Level {
+  canvas: HTMLCanvasElement;
+  staging: DataTexture;
+}
+
 interface Sheet {
   layout: SheetLayout;
   texture: DataArrayTexture;
-  /** A cell's content is drawn here (optionally supersampled), then scaled into `slot` with its edges smeared into the gutter. */
+  /** A cell's content is drawn here (optionally supersampled), then scaled into level 0 with its edges smeared into the gutter. */
   content: HTMLCanvasElement;
-  slot: HTMLCanvasElement;
-  staging: DataTexture;
-  dirty: boolean;
+  /** The slot at each mip level the cell uploads itself, halving from the full slot. */
+  levels: Level[];
 }
 
 function canvas(w: number, h: number): HTMLCanvasElement {
@@ -163,49 +170,59 @@ function canvas(w: number, h: number): HTMLCanvasElement {
 // Covers are drawn rotated, which Chrome resamples poorly; drawing larger and then downscaling unrotated keeps them smooth.
 const COVER_SUPERSAMPLE = 4;
 
+/** Mip levels a slot can fill on its own: while halving keeps every slot whole and aligned. */
+export function cellMipLevels(slotW: number, slotH: number): number {
+  let n = 1;
+  while (slotW % 2 ** n === 0 && slotH % 2 ** n === 0) n++;
+  return n;
+}
+
+// Software-backed canvases: cells are read back with getImageData (uploading a canvas to an array texture is very slow), and GPU canvases stall on readback.
+function softCanvas(w: number, h: number): HTMLCanvasElement {
+  const c = canvas(w, h);
+  const g = c.getContext('2d', { willReadFrequently: true });
+  if (g) g.imageSmoothingQuality = 'high';
+  return c;
+}
+
 function makeSheet(layout: SheetLayout, supersample = 1): Sheet {
   const t = new DataArrayTexture(null, layout.width, layout.height, layout.pages);
   t.colorSpace = SRGBColorSpace;
   t.minFilter = LinearMipmapLinearFilter;
   t.magFilter = LinearFilter;
+  // Allocates the full mip chain; each cell uploads its own levels, so the whole array is never regenerated.
   t.generateMipmaps = true;
   t.mipmapsAutoUpdate = false;
-  // Allocate storage only; cells are uploaded one by one.
   t.source.dataReady = false;
   t.needsUpdate = true;
-  const slot = canvas(layout.slotW, layout.slotH);
-  const content = canvas((layout.slotW - 2 * layout.gutter) * supersample, (layout.slotH - 2 * layout.gutter) * supersample);
-  // Software-backed canvases: cells are read back with getImageData (uploading a canvas to an array texture is very slow), and GPU canvases stall on readback.
-  for (const c of [slot, content]) {
-    const g = c.getContext('2d', { willReadFrequently: true });
-    if (g) g.imageSmoothingQuality = 'high';
-  }
-  return {
-    layout,
-    texture: t,
-    content,
-    slot,
-    staging: new DataTexture(new Uint8Array(layout.slotW * layout.slotH * 4), layout.slotW, layout.slotH),
-    dirty: false,
-  };
+  const levels = Array.from({ length: cellMipLevels(layout.slotW, layout.slotH) }, (_, k): Level => {
+    const w = layout.slotW >> k;
+    const h = layout.slotH >> k;
+    return { canvas: softCanvas(w, h), staging: new DataTexture(new Uint8Array(w * h * 4), w, h) };
+  });
+  const content = softCanvas((layout.slotW - 2 * layout.gutter) * supersample, (layout.slotH - 2 * layout.gutter) * supersample);
+  return { layout, texture: t, content, levels };
 }
 
-function fadeRange(s: SheetLayout): Vector2 {
-  const lod = Math.log2(s.slotH - 2 * s.gutter);
-  return new Vector2(lod - 1.5, lod + 0.5);
+/** Mip range over which cells fade to the instance colour, ending at the last level cells upload. */
+function fadeRange(s: Sheet): Vector2 {
+  const last = s.levels.length - 1;
+  return new Vector2(Math.max(0, last - 2), last);
 }
 
 export interface AtlasStatus {
   total: number;
-  /** Instances whose spine and cover cells are both painted. */
+  /** Instances whose spine and cover cells are both painted and visible. */
   painted: number;
   pending: number;
   pages: number;
   scale: number;
   /** Estimated GPU bytes for both atlases, mipmaps included. */
   bytes: number;
-  /** Time from creation until every cell was first painted; null while filling. */
+  /** Time from creation (or the last context restore) until every cell was first painted; null while filling. */
   fillMs: number | null;
+  covers: { requested: number; loaded: number; failed: number; inFlight: number; lastDoneMs: number | null };
+  contextResets: number;
 }
 
 export interface BookAtlasOptions {
@@ -219,6 +236,42 @@ export interface BookAtlasOptions {
   onCoverColour(index: number, hex: string): void;
 }
 
+/** Whether two libraries would paint identical atlas cells, index for index. */
+export function sameAtlasContent(a: readonly StackBook[], b: readonly StackBook[]): boolean {
+  if (a.length !== b.length) return false;
+  return a.every((x, i) => {
+    const y = b[i];
+    return (
+      x.id === y.id &&
+      x.title === y.title &&
+      x.author === y.author &&
+      x.coverUrl === y.coverUrl &&
+      x.dims.thickness === y.dims.thickness &&
+      x.dims.length === y.dims.length
+    );
+  });
+}
+
+interface LoadedCover {
+  bitmap: ImageBitmap;
+  colour: string;
+  /** Cells still to paint from this bitmap; it is closed after the last one. */
+  remaining: number;
+}
+
+/** Fetches and decodes a cover off the main thread, downscaled to the size the atlas draws it at. */
+async function loadCoverBitmap(url: string, width: number, height: number): Promise<ImageBitmap | null> {
+  const src = coverSrc(url);
+  if (!src) return null;
+  try {
+    const res = await fetch(src);
+    if (!res.ok) return null;
+    return await createImageBitmap(await res.blob(), { resizeWidth: width, resizeHeight: height, resizeQuality: 'high' });
+  } catch {
+    return null;
+  }
+}
+
 const _pos = new Vector3();
 
 /** Low-resolution spines and covers for every book, painted progressively into two texture arrays. */
@@ -228,14 +281,16 @@ export class BookAtlas {
   private cover: Sheet;
   private spineColours: (string | null)[];
   private spineViews: { height: number; band: number }[];
-  private images = new Map<number, HTMLImageElement>();
   private byUrl = new Map<string, number[]>();
+  private covers = new Map<string, LoadedCover>();
   private requested = new Set<string>();
   private loadQueue: string[] = [];
   private loading = 0;
-  private lastMip = 0;
-  private createdAt = performance.now();
+  private coverStats = { loaded: 0, failed: 0, lastDoneMs: null as number | null };
+  private startedAt = performance.now();
   private fillMs: number | null = null;
+  private contextResets = 0;
+  private generation = 0;
   private disposed = false;
 
   constructor(private o: BookAtlasOptions) {
@@ -254,10 +309,8 @@ export class BookAtlas {
     o.attributes.spineBand.needsUpdate = true;
     o.books.forEach((b, i) => {
       if (b.coverUrl) this.byUrl.set(b.coverUrl, [...(this.byUrl.get(b.coverUrl) ?? []), i]);
-      this.queue.mark(i, SPINE | COVER);
     });
-    o.attributes.page.array.fill(-1);
-    o.attributes.page.needsUpdate = true;
+    this.refill();
   }
 
   bind(u: AtlasUniforms): void {
@@ -265,8 +318,14 @@ export class BookAtlas {
     u.uCoverAtlas.value = this.cover.texture;
     u.uSpineSize.value.set(this.spine.layout.width, this.spine.layout.height);
     u.uCoverSize.value.set(this.cover.layout.width, this.cover.layout.height);
-    u.uSpineFade.value.copy(fadeRange(this.spine.layout));
-    u.uCoverFade.value.copy(fadeRange(this.cover.layout));
+    u.uSpineFade.value.copy(fadeRange(this.spine));
+    u.uCoverFade.value.copy(fadeRange(this.cover));
+  }
+
+  /** After a WebGL context restore the arrays come back empty: show plain colours and paint everything again. */
+  contextRestored(): void {
+    this.contextResets++;
+    this.refill();
   }
 
   /** Queues spines whose painted background no longer matches the book's colour. */
@@ -279,7 +338,7 @@ export class BookAtlas {
     for (let i = 0; i < this.spineColours.length; i++) this.refreshSpine(i);
   }
 
-  /** Paints queued cells until the time budget runs out; returns how many books were painted. */
+  /** Paints queued cells, mip levels included, until the time budget runs out; returns how many books were painted. */
   paint(budgetMs: number): number {
     const start = performance.now();
     let n = 0;
@@ -291,12 +350,7 @@ export class BookAtlas {
       n++;
     }
     if (n > 0) this.o.attributes.page.needsUpdate = true;
-    const now = performance.now();
-    if (this.queue.size === 0 && this.fillMs === null) this.fillMs = now - this.createdAt;
-    if (this.queue.size === 0 || now - this.lastMip >= MIP_MS) {
-      for (const s of [this.spine, this.cover]) if (s.dirty) this.generateMipmaps(s);
-      this.lastMip = now;
-    }
+    if (this.queue.size === 0 && this.fillMs === null) this.fillMs = performance.now() - this.startedAt;
     return n;
   }
 
@@ -312,19 +366,40 @@ export class BookAtlas {
       scale: this.o.plan.scale,
       bytes: this.o.plan.bytes,
       fillMs: this.fillMs,
+      covers: { requested: this.requested.size, ...this.coverStats, inFlight: this.loading },
+      contextResets: this.contextResets,
     };
   }
 
   dispose(): void {
     this.disposed = true;
     this.queue.clear();
-    this.images.clear();
+    this.dropCovers();
     this.o.attributes.page.array.fill(-1);
     this.o.attributes.page.needsUpdate = true;
     for (const s of [this.spine, this.cover]) {
       s.texture.dispose();
-      s.staging.dispose();
+      s.levels.forEach((l) => l.staging.dispose());
     }
+  }
+
+  private refill(): void {
+    this.generation++;
+    this.dropCovers();
+    this.requested.clear();
+    this.loadQueue = [];
+    this.spineColours.fill(null);
+    this.queue.clear();
+    this.o.books.forEach((_, i) => this.queue.mark(i, SPINE | COVER));
+    this.o.attributes.page.array.fill(-1);
+    this.o.attributes.page.needsUpdate = true;
+    this.startedAt = performance.now();
+    this.fillMs = null;
+  }
+
+  private dropCovers(): void {
+    for (const c of this.covers.values()) c.bitmap.close();
+    this.covers.clear();
   }
 
   private paintSpine(i: number): void {
@@ -337,35 +412,35 @@ export class BookAtlas {
 
   private paintCover(i: number): void {
     const book = this.o.books[i];
-    const image = this.images.get(i) ?? null;
-    this.images.delete(i);
-    drawCover(this.cover.content, book, image);
+    const url = book.coverUrl;
+    const loaded = url ? this.covers.get(url) : undefined;
+    drawCover(this.cover.content, book, loaded?.bitmap ?? null);
     this.upload(this.cover, i, 1);
-    if (!image && book.coverUrl) this.requestCover(book.coverUrl);
+    if (loaded && url) {
+      this.o.onCoverColour(i, loaded.colour);
+      if (--loaded.remaining === 0) {
+        loaded.bitmap.close();
+        this.covers.delete(url);
+      }
+    } else if (url) this.requestCover(url);
   }
 
   private upload(s: Sheet, i: number, component: 0 | 1): void {
-    const g = s.slot.getContext('2d');
-    if (!g) return;
     const { slotW, slotH, gutter } = s.layout;
-    g.drawImage(s.content, 0, 0, slotW, slotH);
-    g.drawImage(s.content, gutter, gutter, slotW - 2 * gutter, slotH - 2 * gutter);
-    (s.staging.image.data as Uint8Array).set(g.getImageData(0, 0, slotW, slotH).data);
     const r = cellRect(s.layout, i);
-    this.o.renderer.copyTextureToTexture(s.staging, s.texture, null, _pos.set(r.x - gutter, r.y - gutter, r.page));
+    s.levels.forEach(({ canvas: c, staging }, k) => {
+      const g = c.getContext('2d');
+      if (!g) return;
+      if (k === 0) {
+        g.drawImage(s.content, 0, 0, slotW, slotH);
+        g.drawImage(s.content, gutter, gutter, slotW - 2 * gutter, slotH - 2 * gutter);
+      } else {
+        g.drawImage(s.levels[k - 1].canvas, 0, 0, c.width, c.height);
+      }
+      (staging.image.data as Uint8Array).set(g.getImageData(0, 0, c.width, c.height).data);
+      this.o.renderer.copyTextureToTexture(staging, s.texture, null, _pos.set((r.x - gutter) >> k, (r.y - gutter) >> k, r.page), 0, k);
+    });
     this.o.attributes.page.array[i * 2 + component] = r.page;
-    s.dirty = true;
-  }
-
-  private generateMipmaps(s: Sheet): void {
-    const { renderer } = this.o;
-    const gl = renderer.getContext() as WebGL2RenderingContext;
-    const tex = (renderer.properties.get(s.texture) as { __webglTexture?: WebGLTexture }).__webglTexture;
-    if (!tex) return;
-    renderer.state.bindTexture(gl.TEXTURE_2D_ARRAY, tex);
-    gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
-    renderer.state.unbindTexture();
-    s.dirty = false;
   }
 
   private requestCover(url: string): void {
@@ -376,30 +451,38 @@ export class BookAtlas {
   }
 
   private pumpCovers(): void {
+    const generation = this.generation;
+    // drawCover draws the cover rotated into the content canvas, so it is portrait here.
+    const { width: h, height: w } = this.cover.content;
     while (this.loading < MAX_COVER_LOADS && this.loadQueue.length > 0) {
       const url = this.loadQueue.shift()!;
       this.loading++;
-      void loadCover(url).then((img) => {
+      void loadCoverBitmap(url, w, h).then((bitmap) => {
         this.loading--;
-        if (this.disposed) return;
-        if (img) this.coverLoaded(url, img);
+        if (this.disposed || generation !== this.generation) {
+          bitmap?.close();
+          return;
+        }
+        if (bitmap) this.coverLoaded(url, bitmap);
+        else this.coverStats.failed++;
+        this.coverStats.lastDoneMs = performance.now() - this.startedAt;
         this.pumpCovers();
       });
     }
   }
 
-  private coverLoaded(url: string, img: HTMLImageElement): void {
-    let avg: string;
+  private coverLoaded(url: string, bitmap: ImageBitmap): void {
+    let colour: string;
     try {
-      avg = averageColour(img);
+      colour = averageColour(bitmap);
     } catch {
-      return; // tainted canvas: keep the typographic cover
+      bitmap.close();
+      this.coverStats.failed++;
+      return;
     }
+    this.coverStats.loaded++;
     const indices = this.byUrl.get(url) ?? [];
-    for (const i of indices) {
-      this.images.set(i, img);
-      this.queue.mark(i, COVER);
-    }
-    if (indices.length > 0) this.o.onCoverColour(indices[0], avg);
+    this.covers.set(url, { bitmap, colour, remaining: indices.length });
+    for (const i of indices) this.queue.mark(i, COVER);
   }
 }

@@ -179,7 +179,7 @@ export function typographicCover(book: StackBook): HTMLCanvasElement {
   return c;
 }
 
-export function drawCover(canvas: HTMLCanvasElement, book: StackBook, image: HTMLImageElement | null): void {
+export function drawCover(canvas: HTMLCanvasElement, book: StackBook, image: CanvasImageSource | null): void {
   const g = canvas.getContext('2d');
   if (!g) return;
   const { width: w, height: h } = canvas;

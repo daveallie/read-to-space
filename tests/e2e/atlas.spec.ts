@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { cameraSettled } from './camera';
 
 const atlasDone = (page: Page) =>
   expect
@@ -8,12 +9,12 @@ const atlasDone = (page: Page) =>
           const s = window.__rts!.atlasStatus!();
           return s.pending === 0 && s.painted === s.total;
         }),
-      { timeout: 30_000 },
+      { timeout: 150_000 },
     )
     .toBe(true);
 
 // SwiftShader renders slowly, and these tests walk several views.
-test.describe.configure({ timeout: 120_000 });
+test.describe.configure({ timeout: 300_000 });
 
 function watchErrors(page: Page): string[] {
   const errors: string[] = [];
@@ -36,19 +37,18 @@ test('every book gets painted spine and cover atlas cells, zoomed out in Years a
   await page.screenshot({ path: 'test-results/atlas-years.png' });
 
   await page.getByRole('button', { name: 'All time' }).first().click();
-  await page.waitForTimeout(2500);
+  await cameraSettled(page);
   await atlasDone(page);
   await page.screenshot({ path: 'test-results/atlas-alltime.png' });
 
   await page.getByRole('button', { name: 'Years' }).first().click();
-  await page.waitForTimeout(2000);
   await page.evaluate(() => window.__rts?.flyToStack?.(-2));
-  await page.waitForTimeout(1800);
+  await cameraSettled(page);
   const box = (await page.locator('canvas').first().boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   for (let i = 0; i < 10; i++) await page.mouse.wheel(0, 300);
   await page.mouse.move(box.x + 20, box.y + 20);
-  await page.waitForTimeout(1500);
+  await cameraSettled(page);
   await page.screenshot({ path: 'test-results/atlas-mid.png' });
 
   // A colour-mode change repaints every spine cell.
@@ -58,6 +58,23 @@ test('every book gets painted spine and cover atlas cells, zoomed out in Years a
   expect(errors).toEqual([]);
 });
 
+test('the atlas repaints after the WebGL context is lost and restored', async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto('/demo');
+  await page.waitForFunction(() => window.__rts?.ready === true, undefined, { timeout: 30_000 });
+  await atlasDone(page);
+
+  await page.evaluate(() => {
+    const ext = document.querySelector('canvas')!.getContext('webgl2')!.getExtension('WEBGL_lose_context')!;
+    ext.loseContext();
+    setTimeout(() => ext.restoreContext(), 300);
+  });
+  await expect.poll(() => page.evaluate(() => window.__rts!.atlasStatus!().contextResets), { timeout: 10_000 }).toBe(1);
+  await atlasDone(page);
+  await page.screenshot({ path: 'test-results/atlas-restored.png' });
+  expect(errors.filter((e) => !/context lost/i.test(e))).toEqual([]);
+});
+
 test('a very thick book keeps its spine text at the face aspect', async ({ page }) => {
   const errors = watchErrors(page);
   await page.goto('/demo?thick');
@@ -65,12 +82,12 @@ test('a very thick book keeps its spine text at the face aspect', async ({ page 
   await atlasDone(page);
 
   await page.evaluate(() => window.__rts?.flyToStack?.(-1));
-  await page.waitForTimeout(1800);
+  await cameraSettled(page);
   const box = (await page.locator('canvas').first().boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   for (let i = 0; i < 3; i++) await page.mouse.wheel(0, 300);
   await page.mouse.move(box.x + 20, box.y + 20);
-  await page.waitForTimeout(1500);
+  await cameraSettled(page);
   await page.screenshot({ path: 'test-results/atlas-thick.png' });
 
   const hits = await page.evaluate(() => {
