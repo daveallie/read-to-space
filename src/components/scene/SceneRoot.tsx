@@ -9,29 +9,17 @@ import { todayLocal } from '@/lib/domain/dates';
 import { formatHeight } from '@/lib/domain/format';
 import type { View } from '@/lib/domain/stacks';
 import type { Library } from '@/lib/domain/types';
+import { Atmosphere } from './Atmosphere';
 import { CAMERA_DIR, CameraRig, FOV, frameStack, takePendingFly, useCameraTween } from './cameraRig';
 import { checkpointLabels, CheckpointLines } from './CheckpointLines';
 import { DetailedBooks } from './DetailedBooks';
 import { InstancedBooks, useBooks } from './InstancedBooks';
+import { Landmarks } from './Landmarks';
 import { PERSON_OFFSET, sceneLayout, viewFraming, type SceneLayout } from './layout';
 import { Person } from './Person';
 import { SameDateMarkers } from './SameDateMarkers';
 import { LabelLayer, LabelProjector, type SceneLabel } from './SceneLabels';
 import { exposeTestHooks } from './testHooks';
-
-const SKY = '#a9d4f5';
-
-function Ground() {
-  return (
-    <>
-      <mesh rotation-x={-Math.PI / 2} receiveShadow>
-        <circleGeometry args={[1000, 64]} />
-        <meshStandardMaterial color="#5f8a4f" roughness={1} />
-      </mesh>
-      <gridHelper args={[20, 40, '#86b06f', '#6f9a5b']} position-y={0.001} />
-    </>
-  );
-}
 
 function stackLabels(layout: SceneLayout): SceneLabel[] {
   return layout.stacks.flatMap((s): SceneLabel[] => [
@@ -108,22 +96,7 @@ export function SceneRoot({ library }: { library: Library }) {
         gl={{ antialias: true, logarithmicDepthBuffer: true }}
         camera={{ fov: FOV, near: 0.01, far: 500000, position: initial.position.toArray() }}
       >
-        <color attach="background" args={[SKY]} />
-        <hemisphereLight args={['#dbe8ff', '#46603a', 1.1]} />
-        <directionalLight
-          position={[3, 6, 4]}
-          intensity={2}
-          color="#fff2dd"
-          castShadow
-          shadow-mapSize={[2048, 2048]}
-          shadow-camera-left={-6}
-          shadow-camera-right={6}
-          shadow-camera-top={6}
-          shadow-camera-bottom={-1}
-          shadow-camera-near={0.5}
-          shadow-camera-far={20}
-        />
-        <Ground />
+        <Atmosphere layout={layout} />
         <Person x={layout.minX - PERSON_OFFSET} />
         <CheckpointLines layout={layout} />
         <SameDateMarkers layout={layout} books={library.books} view={view} today={today} />
@@ -136,12 +109,15 @@ export function SceneRoot({ library }: { library: Library }) {
           makeDefault
           target={initial.target}
           enableDamping
+          zoomToCursor
           minDistance={0.25}
           maxDistance={250000}
           maxPolarAngle={Math.PI * 0.495}
         />
         <CameraRig />
         <ViewFramer layout={layout} view={view} />
+        {/* After ViewFramer so its landmark framing wins when both tween on a view change. */}
+        <Landmarks layout={layout} view={view} />
       </Canvas>
       <LabelLayer labels={labels} registry={labelRegistry} />
     </div>

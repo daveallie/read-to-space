@@ -3,7 +3,9 @@ import { useEffect, useRef } from 'react';
 import type { Vector3 } from 'three';
 import { create } from 'zustand';
 import { easeInOutCubic } from './animation';
-import type { CameraPose } from './framing';
+import { frameStack, type CameraPose } from './framing';
+import { landmarkFraming, landmarksFor, type SceneLayout } from './layout';
+import { silhouette } from './silhouettes';
 
 export { CAMERA_DIR, FOV, frameStack, type CameraPose } from './framing';
 
@@ -28,6 +30,13 @@ export const takePendingFly = (): CameraPose | null => {
 
 export function useCameraTween(): { tweenTo: (pose: CameraPose) => void } {
   return { tweenTo };
+}
+
+/** Frames the towers and the silhouette of the checkpoint at this altitude. */
+export function flyToAltitude(altitude: number, layout: SceneLayout): void {
+  const cp = landmarksFor(layout.maxHeight, altitude).next;
+  const f = landmarkFraming(layout, altitude, cp ? cp.height * silhouette(cp).aspect : 0);
+  tweenTo(frameStack(f.x, f.height, f.minDist));
 }
 
 interface Controls {

@@ -1,6 +1,13 @@
 import { describe, expect, test } from 'vitest';
 import { makeBook } from '../helpers/book';
-import { sceneLayout, viewFraming } from '@/components/scene/layout';
+import {
+  landmarkFraming,
+  landmarkLeft,
+  landmarksFor,
+  sceneLayout,
+  shadowExtent,
+  viewFraming,
+} from '@/components/scene/layout';
 import { frameStack, CAMERA_DIR } from '@/components/scene/framing';
 
 const T = { year: 2026, month: 11, day: 9 };
@@ -56,5 +63,45 @@ describe('frameStack', () => {
     const { position, target } = frameStack(0, 0, 2.5);
     expect(target.y).toBe(0.35);
     expect(position.distanceTo(target)).toBeCloseTo(2.5, 6);
+  });
+});
+
+describe('landmarks', () => {
+  const tall = (h: number) => ({ ...sceneLayout([], { kind: 'all' }, T), maxHeight: h });
+
+  test('nothing until the tallest stack passes 9 m, then the next checkpoint and the last one passed', () => {
+    expect(landmarksFor(9, null)).toEqual({ next: null, trophy: null });
+    const { next, trophy } = landmarksFor(10, null);
+    expect(next?.id).toBe('power-pole');
+    expect(trophy?.id).toBe('two-storey-house');
+  });
+
+  test('a fly-to shows the flown-to checkpoint even for a short stack, keeping the real trophy', () => {
+    const { next, trophy } = landmarksFor(1, 330);
+    expect(next?.id).toBe('eiffel-tower');
+    expect(trophy?.id).toBe('kitchen-bench');
+  });
+
+  test('past the Kármán line there is only the trophy', () => {
+    const { next, trophy } = landmarksFor(120000, null);
+    expect(next).toBeNull();
+    expect(trophy?.id).toBe('karman-line');
+  });
+
+  test('the silhouette stands 0.6 × its width right of the towers and the framing covers both', () => {
+    const l = tall(20);
+    const left = landmarkLeft(l, 50);
+    expect(left).toBeCloseTo(l.maxX + 0.12 + 30, 6);
+    const f = landmarkFraming(l, 93, 50);
+    expect(f.height).toBe(93);
+    expect(f.x).toBeCloseTo((l.minX - 0.9 + left + 50) / 2, 6);
+    expect(f.minDist).toBeGreaterThan(left + 50 - (l.minX - 0.9));
+    expect(landmarkFraming(l, 0.45, 0.4).height).toBe(20);
+  });
+
+  test('shadows cover the scene up to 300 m, then switch off', () => {
+    expect(shadowExtent(tall(1))).toBe(6);
+    expect(shadowExtent(tall(50))).toBeCloseTo(60, 6);
+    expect(shadowExtent(tall(301))).toBeNull();
   });
 });

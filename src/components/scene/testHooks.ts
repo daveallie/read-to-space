@@ -3,6 +3,7 @@ export interface RtsHooks {
   screenToBook?(x: number, y: number): string | null;
   /** Close-up of the top of a stack (negative index counts from the end). */
   flyToStack?(index: number): void;
+  cameraAltitude?: number;
 }
 
 declare global {

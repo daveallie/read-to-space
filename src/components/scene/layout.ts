@@ -1,3 +1,4 @@
+import { CHECKPOINTS, progress, type Checkpoint } from '@/lib/domain/checkpoints';
 import type { Today } from '@/lib/domain/dates';
 import { groupsFor, groupX, layoutStack, type Group, type Placement, type View } from '@/lib/domain/stacks';
 import type { StackBook } from '@/lib/domain/types';
@@ -42,4 +43,36 @@ export function viewFraming(l: SceneLayout, view: View): { x: number; height: nu
   if (view.kind === 'all') return { x: 0, height: l.maxHeight, minDist: 2.5 };
   const left = l.minX - PERSON_OFFSET;
   return { x: (left + l.maxX) / 2, height: l.maxHeight, minDist: Math.max(2.5, (l.maxX - left + 2) * 1.2) };
+}
+
+export const LANDMARK_MIN_STACK = 9;
+const BOOK_HALF = 0.12;
+
+/** The silhouette beside the tower (flown-to, or the next checkpoint once past 9 m) and the last one passed. */
+export function landmarksFor(
+  maxHeight: number,
+  flyAltitude: number | null,
+): { next: Checkpoint | null; trophy: Checkpoint | null } {
+  if (flyAltitude === null && maxHeight <= LANDMARK_MIN_STACK) return { next: null, trophy: null };
+  const p = progress(maxHeight);
+  const next = flyAltitude === null ? p.next : (CHECKPOINTS.find((c) => c.height >= flyAltitude) ?? null);
+  return { next, trophy: p.passed && p.passed !== next ? p.passed : null };
+}
+
+export function landmarkLeft(l: SceneLayout, width: number): number {
+  return l.maxX + BOOK_HALF + 0.6 * width;
+}
+
+export function landmarkFraming(l: SceneLayout, height: number, width: number): { x: number; height: number; minDist: number } {
+  const left = l.minX - PERSON_OFFSET;
+  const right = landmarkLeft(l, width) + width;
+  return { x: (left + right) / 2, height: Math.max(height, l.maxHeight), minDist: Math.max(2.5, (right - left + 2) * 1.2) };
+}
+
+const SHADOW_MAX_HEIGHT = 300;
+
+/** Half-size of the sun's shadow box; null once towers are too tall for useful shadows. */
+export function shadowExtent(l: SceneLayout): number | null {
+  if (l.maxHeight > SHADOW_MAX_HEIGHT) return null;
+  return Math.max(6, l.maxHeight * 1.2, (l.maxX - l.minX + 2) * 1.2);
 }
