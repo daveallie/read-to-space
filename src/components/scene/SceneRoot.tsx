@@ -75,7 +75,7 @@ function TestHooks() {
   const { tweenTo } = useCameraTween();
   const frames = useRef(0);
   useFrame(() => {
-    frames.current++;
+    if (process.env.NODE_ENV !== 'production') frames.current++;
   });
 
   useEffect(() => {

@@ -1,6 +1,6 @@
 import type { ThreeEvent } from '@react-three/fiber';
 import { Object3D, PerspectiveCamera } from 'three';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { bookIdAt, bookPointerHandlers, CameraWatch } from '@/components/scene/bookPointer';
 import { useUI } from '@/lib/client/store';
 
@@ -13,17 +13,18 @@ interface Hit {
   distance: number;
 }
 
-const event = (delivered: Hit, intersections: Hit[], x = 100, y = 100, pointerId = 1) =>
+const event = (delivered: Hit, intersections: Hit[], x = 100, y = 100, pointerId = 1, button = 0, isPrimary = true) =>
   ({
     ...delivered,
     eventObject: delivered.object,
     pointerId,
-    nativeEvent: { offsetX: x, offsetY: y },
+    nativeEvent: { offsetX: x, offsetY: y, button, isPrimary },
     intersections,
     stopPropagation() {},
   }) as unknown as ThreeEvent<PointerEvent>;
 
 beforeEach(() => useUI.setState({ poppedId: null, hoveredId: null }));
+afterEach(() => vi.unstubAllGlobals());
 
 describe('bookIdAt', () => {
   it('reads detailed meshes and instances', () => {
@@ -65,13 +66,38 @@ describe('book click', () => {
     expect(useUI.getState().poppedId).toBeNull();
   });
 
-  it('puts a popped book back on a click on any book', () => {
+  it('forgets a press released off the books', () => {
+    vi.stubGlobal('window', new EventTarget());
+    const h = bookPointerHandlers();
+    const hit = { object: detailed('x'), distance: 1 };
+    h.onPointerDown(event(hit, [hit]));
+    window.dispatchEvent(new Event('pointerup'));
+    h.onPointerUp(event(hit, [hit]));
+    expect(useUI.getState().poppedId).toBeNull();
+  });
+
+  it('ignores right and middle buttons and second touches', () => {
+    const h = bookPointerHandlers();
+    const hit = { object: detailed('x'), distance: 1 };
+    for (const [button, primary] of [[2, true], [1, true], [0, false]] as const) {
+      h.onPointerDown(event(hit, [hit], 100, 100, 1, button, primary));
+      h.onPointerUp(event(hit, [hit], 100, 100, 1, button, primary));
+    }
+    expect(useUI.getState().poppedId).toBeNull();
+    useUI.setState({ poppedId: 'b' });
+    h.onPointerDown(event(hit, [hit], 100, 100, 1, 2));
+    h.onPointerUp(event(hit, [hit], 100, 100, 1, 2));
+    expect(useUI.getState().poppedId).toBe('b');
+  });
+
+  it('puts a popped book back on a click on any book, hovering it', () => {
     useUI.setState({ poppedId: 'b' });
     const h = bookPointerHandlers();
     const hit = { object: detailed('x'), distance: 1 };
     h.onPointerDown(event(hit, [hit]));
     h.onPointerUp(event(hit, [hit]));
     expect(useUI.getState().poppedId).toBeNull();
+    expect(useUI.getState().hoveredId).toBe('x');
   });
 });
 

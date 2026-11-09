@@ -75,3 +75,26 @@ test('a real click pops a book; changing view puts it back', async ({ page }) =>
 
   expect(errors).toEqual([]);
 });
+
+test('the tooltip follows the camera under a still pointer', async ({ page }) => {
+  await page.goto('/demo');
+  await page.waitForFunction(() => window.__rts?.ready === true, undefined, { timeout: 30_000 });
+  await cameraSettled(page);
+  const books = sampleLibrary(todayLocal()).books;
+  const centre = await page.evaluate(() => {
+    const r = document.querySelector('canvas')!.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  });
+  const tooltip = page.getByTestId('book-tooltip');
+  await page.mouse.move(centre.x, centre.y);
+  await expect(tooltip).toBeVisible();
+  const before = await tooltip.innerText();
+
+  await page.evaluate(() => window.__rts?.flyToStack?.(-1));
+  await cameraSettled(page);
+  const under = await page.evaluate(({ x, y }) => window.__rts?.screenToBook?.(x, y) ?? null, centre);
+  const book = books.find((b) => b.id === under);
+  expect(book).toBeTruthy();
+  expect(before).not.toContain(book!.title);
+  await expect(tooltip).toContainText(book!.title);
+});

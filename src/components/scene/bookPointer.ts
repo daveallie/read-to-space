@@ -19,7 +19,18 @@ export function bookPointerHandlers() {
   // Not onClick: R3F only clicks objects hit at pointer-down, so a book that went detailed mid-press passed the click behind it.
   return {
     onPointerDown(e: ThreeEvent<PointerEvent>) {
-      press = { pointerId: e.pointerId, x: e.nativeEvent.offsetX, y: e.nativeEvent.offsetY };
+      const { button, isPrimary, offsetX, offsetY } = e.nativeEvent;
+      if (button !== 0 || !isPrimary) return;
+      const p = { pointerId: e.pointerId, x: offsetX, y: offsetY };
+      press = p;
+      // A release off the books never reaches onPointerUp; window sees it after R3F has handled it.
+      const clear = () => {
+        if (press === p) press = null;
+      };
+      if (typeof window !== 'undefined') {
+        window.addEventListener('pointerup', clear, { once: true });
+        window.addEventListener('pointercancel', clear, { once: true });
+      }
     },
     onPointerUp(e: ThreeEvent<PointerEvent>) {
       const p = press;
@@ -31,6 +42,7 @@ export function bookPointerHandlers() {
       const ui = useUI.getState();
       if (ui.poppedId) {
         ui.pop(null);
+        ui.hover(id);
         return;
       }
       ui.hover(null);
