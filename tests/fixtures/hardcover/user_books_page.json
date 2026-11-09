@@ -8,7 +8,7 @@
         "status_id": 3,
         "last_read_date": "2023-04-02",
         "user_book_reads": [
-          { "id": 6001, "finished_at": "2023-04-02", "finished_at_precision": 1, "edition_id": 7001 },
+          { "id": 6001, "finished_at": "2023-04-02", "finished_at_precision": null, "edition_id": 7001 },
           { "id": 6002, "finished_at": "2021-01-01", "finished_at_precision": 3, "edition_id": null }
         ]
       },

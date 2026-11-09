@@ -1,4 +1,3 @@
-// Unverified against the live API (dev token was rejected); field names follow Hardcover's published schema.graphql.
 // `me` returns a list of users; fetchLibrary reads me[0].
 export const ME_QUERY = `query Me { me { id username } }`;
 
@@ -17,7 +16,7 @@ export const userBooksQuery = (limit = USER_BOOKS_PAGE_SIZE) => `query UserBooks
 
 export const EDITIONS_CHUNK = 1000;
 export const EDITIONS_QUERY = `query Editions($ids: [Int!]) {
-  editions(where: {id: {_in: $ids}}) { id pages reading_format_id physical_format image { url } }
+  editions(where: {id: {_in: $ids}}) { id pages reading_format_id edition_format image { url } }
 }`;
 
 export const BOOKS_CHUNK = 500;
@@ -25,7 +24,7 @@ export const BOOKS_QUERY = `query Books($ids: [Int!]) {
   books(where: {id: {_in: $ids}}) {
     id title slug pages cached_contributors cached_tags
     image { url }
-    default_physical_edition { pages physical_format }
+    default_physical_edition { pages edition_format }
     book_series { position series { name } }
   }
 }`;

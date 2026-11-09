@@ -6,12 +6,58 @@
         "title": "The Lantern Orchard",
         "slug": "the-lantern-orchard",
         "pages": 400,
-        "cached_contributors": [{ "author": { "name": "A. Example" }, "contribution": null }],
+        "cached_contributors": [
+          {
+            "author": {
+              "id": 801,
+              "slug": "a-example",
+              "name": "A. Example",
+              "image": {
+                "id": 851,
+                "url": "https://assets.hardcover.app/author/801/example-portrait.jpg",
+                "color": "#7f6a55",
+                "width": 400,
+                "height": 600,
+                "color_name": "Brown"
+              }
+            },
+            "contribution": "Author",
+            "contributor_role_id": 1,
+            "contributor_specialization_id": null,
+            "contributor_role_name": "Author",
+            "contributor_specialization_name": null,
+            "contributor_role_blurb": "Wrote the book",
+            "contributor_specialization_blurb": null,
+            "primary": true
+          },
+          {
+            "author": { "id": 802, "slug": "c-drawer", "name": "C. Drawer", "image": null },
+            "contribution": "Illustrator",
+            "contributor_role_id": 4,
+            "contributor_specialization_id": null,
+            "contributor_role_name": "Illustrator",
+            "contributor_specialization_name": null,
+            "contributor_role_blurb": "Drew the pictures",
+            "contributor_specialization_blurb": null,
+            "primary": false
+          }
+        ],
         "cached_tags": {
-          "Genre": [{ "tag": "Fantasy", "tagSlug": "fantasy", "category": "Genre", "count": 120 }]
+          "Tag": [
+            { "tag": "Orchards", "count": 12, "tagSlug": "orchards", "category": "Tag", "categorySlug": "tag", "spoilerRatio": 0 }
+          ],
+          "Mood": [
+            { "tag": "Hopeful", "count": 30, "tagSlug": "hopeful", "category": "Mood", "categorySlug": "mood", "spoilerRatio": 0 }
+          ],
+          "Genre": [
+            { "tag": "Fantasy", "count": 120, "tagSlug": "fantasy", "category": "Genre", "categorySlug": "genre", "spoilerRatio": 0 },
+            { "tag": "Fiction", "count": 80, "tagSlug": "fiction", "category": "Genre", "categorySlug": "genre", "spoilerRatio": 0 }
+          ],
+          "Group": [],
+          "Content Warning": []
         },
-        "image": { "url": "https://assets.hardcover.app/books/9001/example-cover.jpg" },
-        "default_physical_edition": { "pages": 412, "physical_format": "Hardcover" },
+        "image": { "url": "https://assets.hardcover.app/edition/7001/example-cover.jpg" },
+        "default_physical_edition": { "pages": 412, "edition_format": "Hardcover" },
         "book_series": [{ "position": 2, "series": { "name": "Orchard Cycle" } }]
       },
       {
@@ -20,7 +66,7 @@
         "slug": "salt-and-static",
         "pages": null,
         "cached_contributors": [],
-        "cached_tags": null,
+        "cached_tags": {},
         "image": null,
         "default_physical_edition": null,
         "book_series": []
@@ -30,11 +76,29 @@
         "title": "A Brief Atlas of Rain",
         "slug": "a-brief-atlas-of-rain",
         "pages": 180,
-        "cached_contributors": [{ "author": { "name": "B. Sample" }, "contribution": null }],
-        "cached_tags": {},
-        "image": { "url": "https://assets.hardcover.app/books/9003/example-cover.jpg" },
-        "default_physical_edition": { "pages": 176, "physical_format": "Paperback" },
-        "book_series": []
+        "cached_contributors": [
+          {
+            "author": { "id": 803, "slug": "b-sample", "name": "B. Sample", "image": null },
+            "contribution": "Author",
+            "contributor_role_id": 1,
+            "contributor_specialization_id": null,
+            "contributor_role_name": "Author",
+            "contributor_specialization_name": null,
+            "contributor_role_blurb": "Wrote the book",
+            "contributor_specialization_blurb": null,
+            "primary": true
+          }
+        ],
+        "cached_tags": {
+          "Tag": [],
+          "Mood": [],
+          "Genre": [],
+          "Group": [],
+          "Content Warning": []
+        },
+        "image": { "url": "https://assets.hardcover.app/external_data/9003/example-cover.jpeg" },
+        "default_physical_edition": { "pages": 176, "edition_format": "Paperback" },
+        "book_series": [{ "position": 1.5, "series": { "name": "Rain Notes" } }]
       }
     ]
   }

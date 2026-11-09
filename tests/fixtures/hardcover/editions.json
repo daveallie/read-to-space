@@ -5,10 +5,16 @@
         "id": 7001,
         "pages": 412,
         "reading_format_id": 1,
-        "physical_format": "Hardcover",
+        "edition_format": "Hardcover",
         "image": { "url": "https://assets.hardcover.app/edition/7001/example-cover.jpg" }
       },
-      { "id": 7003, "pages": null, "reading_format_id": 2, "physical_format": null, "image": null }
+      {
+        "id": 7003,
+        "pages": 11,
+        "reading_format_id": 2,
+        "edition_format": "Audible Audio",
+        "image": { "url": "https://assets.hardcover.app/book_mappings/7003/example-cover.jpeg" }
+      }
     ]
   }
 }

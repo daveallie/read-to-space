@@ -18,7 +18,8 @@ export interface RawEdition {
   id: number;
   pages: number | null;
   reading_format_id: number | null;
-  physical_format: string | null;
+  // physical_format is always null in live data; the format text lives here.
+  edition_format: string | null;
   image: { url: string | null } | null;
 }
 
@@ -42,7 +43,7 @@ export interface RawBook {
   cached_contributors: RawContributor[] | null;
   cached_tags: Record<string, RawTag[]> | null;
   image: { url: string | null } | null;
-  default_physical_edition: { pages: number | null; physical_format: string | null } | null;
+  default_physical_edition: { pages: number | null; edition_format: string | null } | null;
   book_series: { position: number | null; series: { name: string } | null }[];
 }
 
