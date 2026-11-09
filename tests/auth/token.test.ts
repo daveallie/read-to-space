@@ -1,5 +1,5 @@
 import { expect, test, vi } from 'vitest';
-import { getAccessToken, type TokenSession } from '@/lib/auth/token';
+import { getAccessToken, REFRESH_GRACE_MS, type TokenSession } from '@/lib/auth/token';
 
 const NOW = 1_800_000_000_000;
 const HOUR = 3_600_000;
@@ -46,12 +46,47 @@ test('two concurrent calls share one refresh', async () => {
   expect(fetchImpl).toHaveBeenCalledTimes(1);
 });
 
-test('settled refresh is not reused for a later call with the same token', async () => {
-  const fetchImpl = tokenFetch({ access_token: 'at2', refresh_token: 'rt2', expires_in: 1 });
+test('a late request with the old refresh token gets the rotated pair within the grace period', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  try {
+    const fetchImpl = tokenFetch({ access_token: 'at-new', refresh_token: 'rt-new', expires_in: 604800 });
+    const deps = { fetchImpl, now: () => NOW, env };
+    await getAccessToken(session({ accessToken: 'at', refreshToken: 'rt-late', expiresAt: NOW }), deps);
+
+    vi.advanceTimersByTime(REFRESH_GRACE_MS - 1000);
+    const late = session({ accessToken: 'at', refreshToken: 'rt-late', expiresAt: NOW });
+    await expect(getAccessToken(late, deps)).resolves.toBe('at-new');
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(late).toMatchObject({ accessToken: 'at-new', refreshToken: 'rt-new', expiresAt: NOW + 604800_000 });
+    expect(late.save).toHaveBeenCalledTimes(1);
+
+    vi.advanceTimersByTime(1000);
+    await getAccessToken(session({ accessToken: 'at', refreshToken: 'rt-late', expiresAt: NOW }), deps);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test('a failed refresh is not cached', async () => {
+  const fetchImpl = vi
+    .fn()
+    .mockResolvedValueOnce(new Response('down', { status: 503 }))
+    .mockResolvedValueOnce(Response.json({ access_token: 'at2', refresh_token: 'rt2', expires_in: 604800 }));
   const deps = { fetchImpl, now: () => NOW, env };
-  await getAccessToken(session({ refreshToken: 'rt-again', expiresAt: NOW }), deps);
-  await getAccessToken(session({ refreshToken: 'rt-again', expiresAt: NOW }), deps);
+  await expect(getAccessToken(session({ refreshToken: 'rt-retry', expiresAt: NOW }), deps)).rejects.toMatchObject({
+    kind: 'upstream',
+  });
+  await expect(getAccessToken(session({ refreshToken: 'rt-retry', expiresAt: NOW }), deps)).resolves.toBe('at2');
   expect(fetchImpl).toHaveBeenCalledTimes(2);
+});
+
+test('upstream refresh failure falls back to a still-valid access token', async () => {
+  const s = session({ accessToken: 'at-valid', refreshToken: 'rt-503b', expiresAt: NOW + HOUR });
+  const fetchImpl = vi.fn(async () => new Response('down', { status: 503 }));
+  await expect(getAccessToken(s, { fetchImpl, now: () => NOW, env })).resolves.toBe('at-valid');
+  expect(s.destroy).not.toHaveBeenCalled();
+  expect(s.save).not.toHaveBeenCalled();
 });
 
 test('invalid_grant destroys the session and throws unauthorized', async () => {

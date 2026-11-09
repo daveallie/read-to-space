@@ -14,16 +14,24 @@ export interface TokenDeps {
 }
 
 const REFRESH_WINDOW_MS = 24 * 60 * 60 * 1000;
+export const REFRESH_GRACE_MS = 5 * 60 * 1000;
 
-// Refresh tokens rotate and a reused one revokes the whole chain, so one refresh per token per process.
-const inflight = new Map<string, Promise<TokenSet>>();
+// Refresh tokens rotate and a reused one revokes the whole chain, so each is spent once per process;
+// successful results linger so late requests still holding the old cookie get the rotated pair.
+const refreshes = new Map<string, Promise<TokenSet>>();
 
 function refreshOnce(refreshToken: string, fetchImpl: typeof fetch, opts: TokenRequestOptions) {
-  let pending = inflight.get(refreshToken);
-  if (!pending) {
-    pending = refreshTokens(refreshToken, fetchImpl, opts).finally(() => inflight.delete(refreshToken));
-    inflight.set(refreshToken, pending);
-  }
+  const existing = refreshes.get(refreshToken);
+  if (existing) return existing;
+  const pending = refreshTokens(refreshToken, fetchImpl, opts);
+  refreshes.set(refreshToken, pending);
+  pending.then(
+    () => {
+      const timer = setTimeout(() => refreshes.delete(refreshToken), REFRESH_GRACE_MS);
+      timer.unref?.();
+    },
+    () => refreshes.delete(refreshToken),
+  );
   return pending;
 }
 
@@ -32,6 +40,7 @@ function signedOut(session: TokenSession): never {
   throw new HardcoverError('unauthorized', 'Not signed in');
 }
 
+/** May set cookies (save/destroy): call only from Route Handlers or Server Actions. */
 export async function getAccessToken(session: TokenSession, deps: TokenDeps = {}): Promise<string> {
   const { fetchImpl = fetch, now = Date.now, env = process.env } = deps;
 
@@ -48,6 +57,15 @@ export async function getAccessToken(session: TokenSession, deps: TokenDeps = {}
     tokens = await refreshOnce(session.refreshToken, fetchImpl, { now, env });
   } catch (e) {
     if (e instanceof HardcoverError && e.kind === 'unauthorized') signedOut(session);
+    if (
+      e instanceof HardcoverError &&
+      e.kind === 'upstream' &&
+      session.accessToken &&
+      session.expiresAt !== undefined &&
+      session.expiresAt > now()
+    ) {
+      return session.accessToken;
+    }
     throw e;
   }
   session.accessToken = tokens.accessToken;

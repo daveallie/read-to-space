@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { HardcoverError } from '@/lib/hardcover/client';
-import { exchangeCode, ISSUER } from '@/lib/auth/oauth';
+import { exchangeCode, ISSUER, requireEnv } from '@/lib/auth/oauth';
 import { getOAuthFlow, getSession } from '@/lib/auth/session';
 
 export async function GET(request: NextRequest) {
@@ -8,7 +8,11 @@ export async function GET(request: NextRequest) {
   const { verifier, state: expectedState } = flow;
   flow.destroy();
 
+  const appUrl = requireEnv('APP_URL');
   const params = request.nextUrl.searchParams;
+  if (params.has('error')) {
+    return NextResponse.redirect(new URL('/?login=denied', appUrl));
+  }
   const code = params.get('code');
   if (!verifier || !expectedState || params.get('state') !== expectedState || !code) {
     return new Response('Sign-in failed: invalid or expired state. Please try again.', { status: 400 });
@@ -26,10 +30,11 @@ export async function GET(request: NextRequest) {
     session.expiresAt = tokens.expiresAt;
     await session.save();
   } catch (e) {
-    if (e instanceof HardcoverError && e.kind === 'unauthorized') {
+    if (!(e instanceof HardcoverError)) throw e;
+    if (e.kind === 'unauthorized') {
       return new Response('Sign-in failed: the authorization code was rejected. Please try again.', { status: 400 });
     }
     return new Response('Sign-in failed: Hardcover is unavailable. Please try again.', { status: 502 });
   }
-  return NextResponse.redirect(new URL('/stack', process.env.APP_URL));
+  return NextResponse.redirect(new URL('/stack', appUrl));
 }

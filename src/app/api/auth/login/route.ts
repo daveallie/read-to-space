@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { buildAuthorizeUrl, callbackUrl, createPkce, randomToken } from '@/lib/auth/oauth';
+import { buildAuthorizeUrl, callbackUrl, createPkce, randomToken, requireEnv } from '@/lib/auth/oauth';
 import { getOAuthFlow } from '@/lib/auth/session';
 
 export async function GET() {
@@ -11,11 +11,6 @@ export async function GET() {
   flow.state = state;
   await flow.save();
   return NextResponse.redirect(
-    buildAuthorizeUrl({
-      clientId: process.env.HARDCOVER_CLIENT_ID as string,
-      redirectUri: callbackUrl(),
-      state,
-      challenge,
-    }),
+    buildAuthorizeUrl({ clientId: requireEnv('HARDCOVER_CLIENT_ID'), redirectUri: callbackUrl(), state, challenge }),
   );
 }

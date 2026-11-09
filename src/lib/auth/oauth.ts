@@ -2,8 +2,10 @@ import { HardcoverError } from '@/lib/hardcover/client';
 
 export const AUTHORIZE_URL = 'https://hardcover.app/oauth2/authorize';
 export const TOKEN_URL = 'https://api.hardcover.app/oauth2/token';
+export const REVOKE_URL = 'https://api.hardcover.app/oauth2/revoke';
 export const ISSUER = 'https://api.hardcover.app';
 export const SCOPES = 'read:me read:library read:catalog';
+const USER_AGENT = 'ReadToSpace/1.0';
 
 export interface TokenSet {
   accessToken: string;
@@ -15,6 +17,12 @@ type Env = Record<string, string | undefined>;
 export interface TokenRequestOptions {
   env?: Env;
   now?: () => number;
+}
+
+export function requireEnv(name: string, env: Env = process.env): string {
+  const value = env[name];
+  if (!value) throw new Error(`Missing required environment variable ${name}`);
+  return value;
 }
 
 function base64url(bytes: ArrayBuffer | Uint8Array): string {
@@ -32,7 +40,7 @@ export async function createPkce(): Promise<{ verifier: string; challenge: strin
 }
 
 export function callbackUrl(env: Env = process.env): string {
-  return `${env.APP_URL}/api/auth/callback`;
+  return `${requireEnv('APP_URL', env)}/api/auth/callback`;
 }
 
 export function buildAuthorizeUrl(p: { clientId: string; redirectUri: string; state: string; challenge: string }): string {
@@ -48,23 +56,25 @@ export function buildAuthorizeUrl(p: { clientId: string; redirectUri: string; st
   return `${AUTHORIZE_URL}?${params}`;
 }
 
+function clientHeaders(env: Env): Record<string, string> {
+  const id = requireEnv('HARDCOVER_CLIENT_ID', env);
+  const secret = requireEnv('HARDCOVER_CLIENT_SECRET', env);
+  return {
+    'Content-Type': 'application/x-www-form-urlencoded',
+    Authorization: `Basic ${Buffer.from(`${id}:${secret}`).toString('base64')}`,
+    'User-Agent': USER_AGENT,
+  };
+}
+
 async function requestTokens(
   form: Record<string, string>,
   fetchImpl: typeof fetch,
   { env = process.env, now = Date.now }: TokenRequestOptions,
 ): Promise<TokenSet> {
-  const credentials = Buffer.from(`${env.HARDCOVER_CLIENT_ID}:${env.HARDCOVER_CLIENT_SECRET}`).toString('base64');
+  const headers = clientHeaders(env);
   let res: Response;
   try {
-    res = await fetchImpl(TOKEN_URL, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/x-www-form-urlencoded',
-        Authorization: `Basic ${credentials}`,
-        'User-Agent': 'ReadToSpace/1.0',
-      },
-      body: new URLSearchParams(form).toString(),
-    });
+    res = await fetchImpl(TOKEN_URL, { method: 'POST', headers, body: new URLSearchParams(form).toString() });
   } catch (e) {
     throw new HardcoverError('upstream', `Token request failed: ${(e as Error).message}`);
   }
@@ -104,4 +114,14 @@ export function refreshTokens(
   opts: TokenRequestOptions = {},
 ): Promise<TokenSet> {
   return requestTokens({ grant_type: 'refresh_token', refresh_token: refreshToken }, fetchImpl, opts);
+}
+
+export async function revokeToken(refreshToken: string, fetchImpl: typeof fetch = fetch, env: Env = process.env) {
+  const res = await fetchImpl(REVOKE_URL, {
+    method: 'POST',
+    headers: clientHeaders(env),
+    body: new URLSearchParams({ token: refreshToken, token_type_hint: 'refresh_token' }).toString(),
+    signal: AbortSignal.timeout(5000),
+  });
+  if (!res.ok) throw new HardcoverError('upstream', `Revoke returned ${res.status}`);
 }
