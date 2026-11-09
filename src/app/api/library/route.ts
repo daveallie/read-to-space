@@ -1,3 +1,4 @@
+import { unstable_rethrow } from 'next/navigation';
 import { getSession } from '@/lib/auth/session';
 import { getAccessToken } from '@/lib/auth/token';
 import { HardcoverError } from '@/lib/hardcover/client';
@@ -16,6 +17,7 @@ export async function GET() {
     const raw = await fetchLibrary(token);
     return Response.json(normaliseLibrary(raw, new Date().toISOString()), { headers });
   } catch (e) {
+    unstable_rethrow(e);
     if (!(e instanceof HardcoverError)) {
       console.error('library route failed', e);
       return Response.json({ error: 'upstream' }, { status: 502, headers });
