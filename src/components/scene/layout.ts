@@ -43,7 +43,12 @@ export const PERSON_OFFSET = 0.9;
 const EDGE_ROOM = 1.2;
 const LABEL_SHIFT = 0.07;
 
+// With no books yet, frame as for a ~1 m stack so the person reads as scale rather than filling the view.
+const EMPTY_HEIGHT = 1;
+const EMPTY_DIST = 6.5;
+
 export function viewFraming(l: SceneLayout, view: View): { x: number; height: number; minDist: number } {
+  if (l.maxHeight === 0) return { x: (l.minX - PERSON_OFFSET + l.maxX) / 2, height: EMPTY_HEIGHT, minDist: EMPTY_DIST };
   if (view.kind === 'all') return { x: 0, height: l.maxHeight, minDist: 2.5 };
   const left = l.minX - PERSON_OFFSET;
   const minDist = Math.max(2.5, (l.maxX - left + 2) * 1.2) * EDGE_ROOM;

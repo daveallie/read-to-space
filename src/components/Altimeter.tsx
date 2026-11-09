@@ -6,7 +6,7 @@ import { CHECKPOINTS, gaugePosition } from '@/lib/domain/checkpoints';
 import { todayLocal } from '@/lib/domain/dates';
 import type { StackBook } from '@/lib/domain/types';
 import { formatHeight } from '@/lib/domain/format';
-import { flyHome } from './scene/cameraRig';
+import { canvasAspect, flyHome } from './scene/cameraRig';
 import { sceneLayout } from './scene/layout';
 
 const MIN_GAP = 0.03;
@@ -75,7 +75,7 @@ export function Altimeter({ books, compact = false }: { books: StackBook[]; comp
         aria-label={compact ? youText : undefined}
         onClick={() => {
           flyTo(null);
-          flyHome(layout, view);
+          flyHome(layout, view, canvasAspect());
         }}
         style={{
           position: 'absolute',

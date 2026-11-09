@@ -5,7 +5,7 @@ import { DoubleSide } from 'three';
 import { useUI } from '@/lib/client/store';
 import type { Checkpoint } from '@/lib/domain/checkpoints';
 import type { View } from '@/lib/domain/stacks';
-import { flyToAltitude } from './cameraRig';
+import { canvasAspect, flyToAltitude } from './cameraRig';
 import { landmarkBox, landmarkLeft, landmarksFor, type SceneLayout } from './layout';
 import { silhouette } from './silhouettes';
 
@@ -61,7 +61,7 @@ export function Landmarks({ layout, view }: { layout: SceneLayout; view: View })
   useEffect(() => {
     if (!flyTarget || flown.current === flyTarget) return;
     flown.current = flyTarget;
-    flyToAltitude(flyTarget.altitude, layout);
+    flyToAltitude(flyTarget.altitude, layout, canvasAspect());
   }, [flyTarget, layout]);
 
   const tower = layout.stacks.reduce((a, s) => (s.height > a.height ? s : a), { x: 0, height: 0 });

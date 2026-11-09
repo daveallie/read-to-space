@@ -3,14 +3,14 @@
 import { OrbitControls } from '@react-three/drei';
 import { Canvas, useThree } from '@react-three/fiber';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Frustum, Matrix4, Raycaster, Vector2, Vector3, type Material, type Mesh, type MeshStandardMaterial } from 'three';
+import { Frustum, Matrix4, Raycaster, Vector2, Vector3, type Material, type Mesh, type MeshStandardMaterial, type Vector3Tuple } from 'three';
 import { useUI } from '@/lib/client/store';
 import { todayLocal } from '@/lib/domain/dates';
 import { formatHeight } from '@/lib/domain/format';
 import type { View } from '@/lib/domain/stacks';
 import type { Library } from '@/lib/domain/types';
 import { Atmosphere } from './Atmosphere';
-import { CAMERA_DIR, CameraRig, flyHome, FOV, takePendingFly, useCameraTween, viewPose } from './cameraRig';
+import { CAMERA_DIR, CameraRig, canvasAspect, flyHome, flySeq, FOV, takePendingFly, TWEEN_MS, useCameraTween, viewPose } from './cameraRig';
 import { checkpointLabels, CheckpointLines } from './CheckpointLines';
 import { DetailedBooks } from './DetailedBooks';
 import { InstancedBooks, useBooks } from './InstancedBooks';
@@ -24,24 +24,41 @@ import { StackPin, StackPinProjector } from './StackPin';
 import { exposeTestHooks } from './testHooks';
 
 function stackLabels(layout: SceneLayout): SceneLabel[] {
+  if (layout.maxHeight === 0) return [];
   return layout.stacks.flatMap((s): SceneLabel[] => [
     { key: `stack-${s.key}`, kind: 'stack', position: [s.x, 0, 0.32], text: s.label },
-    { key: `height-${s.key}`, kind: 'height', position: [s.x, s.height, 0], text: formatHeight(s.height) },
+    ...(s.height > 0 ? [{ key: `height-${s.key}`, kind: 'height' as const, position: [s.x, s.height, 0] as Vector3Tuple, text: formatHeight(s.height) }] : []),
   ]);
 }
 
+const ASPECT_TOLERANCE = 0.05;
+
 function ViewFramer({ layout, view }: { layout: SceneLayout; view: View }) {
   const { tweenTo } = useCameraTween();
+  const size = useThree((s) => s.size);
+  const aspect = size.width / size.height;
   const framed = useRef(view);
+  const fitted = useRef<number | null>(null);
+  const ownFly = useRef(-1);
 
-  // The initial pose is computed before the canvas is measured; refit once its aspect is known.
-  useEffect(() => tweenTo(viewPose(layout, framed.current), 0), []); // eslint-disable-line react-hooks/exhaustive-deps
+  // The initial pose is guessed before the canvas is measured; refit then, and when the aspect really changes (phone rotate, sheet).
+  useEffect(() => {
+    const prev = fitted.current;
+    if (prev !== null && Math.abs(aspect / prev - 1) < ASPECT_TOLERANCE) return;
+    fitted.current = aspect;
+    // Leave the camera alone once something else has flown it (a fly-to, a popped book).
+    if (prev !== null && (flySeq() !== ownFly.current || useUI.getState().poppedId)) return;
+    tweenTo(viewPose(layout, framed.current, aspect), prev === null ? 0 : TWEEN_MS);
+    ownFly.current = flySeq();
+  }, [aspect]); // eslint-disable-line react-hooks/exhaustive-deps -- layout/view changes are framed below
 
   useEffect(() => {
     if (framed.current === view) return;
     framed.current = view;
-    tweenTo(takePendingFly() ?? viewPose(layout, view));
-  }, [layout, view, tweenTo]);
+    const pending = takePendingFly();
+    tweenTo(pending ?? viewPose(layout, view, aspect));
+    ownFly.current = pending ? -1 : flySeq();
+  }, [layout, view, aspect, tweenTo]);
 
   return null;
 }
@@ -114,9 +131,9 @@ export function SceneRoot({ library, autoRotate = false, dpr = [1, 2] }: Props) 
   const flyTo = useUI((s) => s.flyTo);
   const goHome = useCallback(() => {
     flyTo(null);
-    flyHome(layout, view);
+    flyHome(layout, view, canvasAspect());
   }, [flyTo, layout, view]);
-  const [initial] = useState(() => viewPose(layout, view));
+  const [initial] = useState(() => viewPose(layout, view, canvasAspect()));
 
   useEffect(() => exposeTestHooks({ ready: false }), []);
   const onSettled = useCallback(() => exposeTestHooks({ ready: true }), []);
@@ -139,7 +156,7 @@ export function SceneRoot({ library, autoRotate = false, dpr = [1, 2] }: Props) 
           <DetailedBooks />
           <PoppedBook />
         </InstancedBooks>
-        <LabelProjector labels={labels} registry={labelRegistry} />
+        <LabelProjector labels={labels} registry={labelRegistry} obstacles={layout.stacks} />
         <StackPinProjector layout={layout} pin={pin} labels={labelsWrap} />
         <OrbitControls
           makeDefault

@@ -1,0 +1,7 @@
+.layer { container-type:inline-size; }
+.short { display:none; }
+/* Narrow columns (NARROW_PX in SceneLabels.tsx) show checkpoint labels as icon + height. */
+@container (max-width: 599.98px) {
+  .full { display:none; }
+  .short { display:inline; }
+}

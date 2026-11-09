@@ -8,7 +8,8 @@ export default defineConfig({
     command: `npx next dev -p ${port}`,
     port,
     reuseExistingServer: true,
-    // An empty value beats .env.local, so `/` shows the landing page instead of the dev-token redirect.
+    // An empty value beats .env.local, so the proxy treats e2e visitors as logged out (no dev-token redirect from `/`);
+    // tests that need /stack set an rts_session cookie instead.
     env: { HARDCOVER_DEV_TOKEN: '' },
   },
   use: {

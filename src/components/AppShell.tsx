@@ -1,7 +1,6 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import { useRouter } from 'next/navigation';
 import { useRef, useState, type PointerEvent } from 'react';
 import { clearCachedLibrary } from '@/lib/client/libraryCache';
 import { usePhone } from '@/lib/client/usePhone';
@@ -23,11 +22,17 @@ const LOGIN = '/api/auth/login';
 const DRAG_PX = 24;
 
 function Header({ source, username }: { source: 'api' | 'demo'; username: string | null }) {
-  const router = useRouter();
+  const [failed, setFailed] = useState(false);
   const logOut = async () => {
-    await fetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
+    setFailed(false);
+    const res = await fetch('/api/auth/logout', { method: 'POST' }).catch(() => null);
+    if (!res?.ok) {
+      setFailed(true);
+      return;
+    }
     await clearCachedLibrary().catch(() => {});
-    router.replace('/');
+    // A full load drops the in-memory library and store, and lets the proxy see the cleared cookie.
+    window.location.replace('/');
   };
   return (
     <header className={s.header}>
@@ -42,6 +47,11 @@ function Header({ source, username }: { source: 'api' | 'demo'; username: string
           <button type="button" onClick={() => void logOut()}>
             Log out
           </button>
+          {failed && (
+            <span className={s.headerError} role="alert">
+              Couldn&apos;t log out — try again
+            </span>
+          )}
         </>
       )}
     </header>
@@ -98,7 +108,8 @@ function useSheet(popped: boolean) {
   return {
     expanded,
     handle: {
-      onPointerDown(e: PointerEvent) {
+      onPointerDown(e: PointerEvent<HTMLElement>) {
+        e.currentTarget.setPointerCapture(e.pointerId);
         start.current = e.clientY;
         dragged.current = false;
       },
@@ -150,7 +161,7 @@ export function AppShell({ source }: { source: 'api' | 'demo' }) {
         {loading && <div className={`${s.notice} ${s.loading}`}>Fetching your library from Hardcover…</div>}
         {library && library.books.length === 0 && <div className={s.notice}>Your stack starts with your first finished book.</div>}
       </div>
-      <div className={s.side} data-testid="bottom-sheet" data-expanded={phone ? String(sheet.expanded) : undefined}>
+      <div className={s.side} data-testid="bottom-sheet" data-expanded={sheet.expanded}>
         <button type="button" className={s.handle} aria-expanded={sheet.expanded} {...sheet.handle}>
           {!sheet.expanded && (
             <b>

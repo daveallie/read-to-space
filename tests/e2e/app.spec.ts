@@ -3,6 +3,25 @@ import { todayLocal } from '../../src/lib/domain/dates';
 import { sampleLibrary } from '../../src/lib/demo/sampleLibrary';
 import type { Library } from '../../src/lib/domain/types';
 
+// The proxy only checks the cookie exists; /api/library is route-mocked wherever it matters.
+const signIn = (page: Page) =>
+  page.context().addCookies([{ name: 'rts_session', value: 'e2e', url: test.info().project.use.baseURL! }]);
+
+/** Pairs of visible scene labels whose boxes intersect. */
+const labelOverlaps = (page: Page) =>
+  page.evaluate(() => {
+    const boxes = [...document.querySelectorAll<HTMLElement>('[data-label]')]
+      .filter((el) => getComputedStyle(el).visibility === 'visible')
+      .map((el) => ({ text: el.textContent, r: (el.firstElementChild as HTMLElement).getBoundingClientRect() }));
+    const out: string[] = [];
+    boxes.forEach((a, i) =>
+      boxes.slice(i + 1).forEach((b) => {
+        if (a.r.left < b.r.right && b.r.left < a.r.right && a.r.top < b.r.bottom && b.r.top < a.r.bottom) out.push(`${a.text} / ${b.text}`);
+      }),
+    );
+    return out;
+  });
+
 const ready = (page: Page) => page.waitForFunction(() => window.__rts?.ready === true, undefined, { timeout: 30_000 });
 
 async function seedCache(page: Page, library: Library) {
@@ -50,6 +69,7 @@ test('/demo footer and header', async ({ page }) => {
   await expect(page.locator('header').getByRole('link', { name: 'Log in with Hardcover' })).toHaveAttribute('href', '/api/auth/login');
   await ready(page);
   await page.waitForTimeout(2000);
+  expect(await labelOverlaps(page)).toEqual([]);
   await page.screenshot({ path: 'test-results/demo-desktop.png' });
 });
 
@@ -65,12 +85,14 @@ test.describe('phone', () => {
     await expect(page.getByTestId('altimeter')).toBeVisible();
     expect((await page.getByTestId('altimeter').boundingBox())!.width).toBeLessThanOrEqual(28);
     await page.waitForTimeout(1500);
+    expect(await labelOverlaps(page)).toEqual([]);
     await page.screenshot({ path: 'test-results/mobile-collapsed.png' });
 
     await sheet.getByRole('button', { name: /stats/i }).tap();
     await expect(sheet).toHaveAttribute('data-expanded', 'true');
     expect((await sheet.boundingBox())!.height).toBeGreaterThan(812 * 0.6);
     await page.waitForTimeout(1500);
+    expect(await labelOverlaps(page)).toEqual([]);
     await page.screenshot({ path: 'test-results/mobile-expanded.png' });
   });
 });
@@ -79,6 +101,7 @@ test('/stack with an empty library shows the empty state', async ({ page }) => {
   await page.route('**/api/library', (r) =>
     r.fulfill({ json: { userId: 1, username: 'reader', fetchedAt: new Date().toISOString(), books: [] } }),
   );
+  await signIn(page);
   await page.goto('/stack');
   await expect(page.getByText('Your stack starts with your first finished book.')).toBeVisible();
   await expect(page.locator('header')).toContainText('reader');
@@ -94,6 +117,7 @@ test('/stack while fetching shows the loading copy over the scene', async ({ pag
     await gate;
     await r.fulfill({ status: 503, json: { error: 'rate_limited' } });
   });
+  await signIn(page);
   await page.goto('/stack');
   await expect(page.getByText('Fetching your library from Hardcover…')).toBeVisible();
   await expect(page.locator('canvas')).toBeVisible();
@@ -110,6 +134,7 @@ test('/stack on a 503 keeps the cached stack and offers a retry', async ({ page 
     calls++;
     return r.fulfill({ status: 503, json: { error: 'rate_limited' } });
   });
+  await signIn(page);
   await page.goto('/stack');
   await expect(page.getByText("Couldn't reach Hardcover — showing your last saved stack")).toBeVisible();
   await expect(page.locator('header')).toContainText('cached-reader');
@@ -122,6 +147,7 @@ test('/stack on a 503 keeps the cached stack and offers a retry', async ({ page 
 
 test('/stack on a 401 asks to log in again', async ({ page }) => {
   await page.route('**/api/library', (r) => r.fulfill({ status: 401, json: { error: 'unauthorized' } }));
+  await signIn(page);
   await page.goto('/stack');
   await expect(page.getByText('Your Hardcover login expired')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Log in again' })).toHaveAttribute('href', '/api/auth/login');
@@ -154,4 +180,52 @@ test.describe('phone book card', () => {
     expect(c.x).toBeGreaterThanOrEqual(a.x + a.width);
     await page.screenshot({ path: 'test-results/mobile-card.png' });
   });
+});
+
+test('the proxy sends cookie holders from / to /stack and everyone else from /stack to /', async ({ page }) => {
+  const res = await page.request.get('/stack', { maxRedirects: 0 });
+  expect(res.status()).toBe(307);
+  expect(new URL(res.headers().location, 'http://x').pathname).toBe('/');
+  await page.goto('/stack');
+  await expect(page).toHaveURL(/\/$/);
+
+  await page.route('**/api/library', (r) => r.fulfill({ status: 401, json: { error: 'unauthorized' } }));
+  await signIn(page);
+  const res2 = await page.request.get('/', { maxRedirects: 0 });
+  expect(res2.status()).toBe(307);
+  expect(new URL(res2.headers().location, 'http://x').pathname).toBe('/stack');
+  await page.goto('/');
+  await expect(page).toHaveURL(/\/stack$/);
+});
+
+test('log out clears the session and lands on the landing page', async ({ page }) => {
+  await page.route('**/api/library', (r) =>
+    r.fulfill({ json: { userId: 1, username: 'reader', fetchedAt: new Date().toISOString(), books: [] } }),
+  );
+  let posted = 0;
+  await page.route('**/api/auth/logout', async (r) => {
+    expect(r.request().method()).toBe('POST');
+    posted++;
+    await page.context().clearCookies();
+    await r.fulfill({ status: 204 });
+  });
+  await signIn(page);
+  await page.goto('/stack');
+  await page.locator('header').getByRole('button', { name: 'Log out' }).click();
+  await expect(page).toHaveURL(/\/$/);
+  expect(posted).toBe(1);
+  await expect(page.getByRole('link', { name: 'Log in with Hardcover' })).toBeVisible();
+});
+
+test('a failed log out shows an error and stays on /stack', async ({ page }) => {
+  await page.route('**/api/library', (r) =>
+    r.fulfill({ json: { userId: 1, username: 'reader', fetchedAt: new Date().toISOString(), books: [] } }),
+  );
+  await page.route('**/api/auth/logout', (r) => r.fulfill({ status: 403, body: 'Forbidden' }));
+  await signIn(page);
+  await page.goto('/stack');
+  await page.locator('header').getByRole('button', { name: 'Log out' }).click();
+  await expect(page.locator('header').getByRole('alert')).toContainText("Couldn't log out");
+  await expect(page).toHaveURL(/\/stack$/);
+  await expect(page.locator('header')).toContainText('reader');
 });

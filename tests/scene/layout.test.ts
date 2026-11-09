@@ -9,7 +9,7 @@ import {
   shadowExtent,
   viewFraming,
 } from '@/components/scene/layout';
-import { frameStack, CAMERA_DIR, setViewAspect } from '@/components/scene/framing';
+import { frameStack, CAMERA_DIR } from '@/components/scene/framing';
 import { CHECKPOINTS } from '@/lib/domain/checkpoints';
 
 const T = { year: 2026, month: 11, day: 9 };
@@ -62,14 +62,11 @@ describe('frameStack', () => {
   });
 
   test('a narrow canvas backs off so the same width stays in view', () => {
-    const wide = frameStack(0, 0, 4).position.distanceTo(frameStack(0, 0, 4).target);
-    setViewAspect(1.3 / 2);
-    try {
-      const { position, target } = frameStack(0, 0, 4);
-      expect(position.distanceTo(target)).toBeCloseTo(wide * 2, 6);
-    } finally {
-      setViewAspect(1.3);
-    }
+    const wide = frameStack(0, 0, 4, 1.3);
+    const narrow = frameStack(0, 0, 4, 1.3 / 2);
+    expect(narrow.position.distanceTo(narrow.target)).toBeCloseTo(wide.position.distanceTo(wide.target) * 2, 6);
+    const wider = frameStack(0, 0, 4, 2);
+    expect(wider.position.distanceTo(wider.target)).toBeCloseTo(4, 6);
   });
 
   test('never closer than minDist and never targets below 0.35 m', () => {
@@ -86,6 +83,16 @@ describe('viewFraming', () => {
     const left = l.minX - 0.9;
     expect(f.x).toBeGreaterThan((left + l.maxX) / 2 + 0.3);
     expect(f.minDist).toBeGreaterThan((l.maxX - left + 2) * 1.2);
+  });
+});
+
+describe('empty framing', () => {
+  test('an empty scene is framed like a small stack, not a close-up of the person', () => {
+    for (const view of [{ kind: 'all' } as const, { kind: 'years' } as const]) {
+      const f = viewFraming(sceneLayout([], view, T), view);
+      expect(f.minDist).toBeGreaterThanOrEqual(6);
+      expect(f.height).toBeGreaterThanOrEqual(1);
+    }
   });
 });
 

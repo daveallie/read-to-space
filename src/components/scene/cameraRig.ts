@@ -3,7 +3,7 @@ import { useEffect, useRef } from 'react';
 import type { Vector3 } from 'three';
 import { create } from 'zustand';
 import { easeInOutCubic } from './animation';
-import { frameStack, setViewAspect, type CameraPose } from './framing';
+import { frameStack, REF_ASPECT, type CameraPose } from './framing';
 import type { Checkpoint } from '@/lib/domain/checkpoints';
 import type { View } from '@/lib/domain/stacks';
 import { landmarkBox, landmarkFraming, landmarksFor, viewFraming, type SceneLayout } from './layout';
@@ -17,6 +17,13 @@ export const TWEEN_MS = 1100;
 const useRequests = create<{ seq: number; pose: CameraPose | null; ms: number }>(() => ({ seq: 0, pose: null, ms: TWEEN_MS }));
 
 const tweenTo = (pose: CameraPose, ms = TWEEN_MS) => useRequests.setState((s) => ({ seq: s.seq + 1, pose, ms }));
+
+// The canvas aspect, for fly-tos requested from outside the Canvas; CameraRig keeps it current.
+const useAspect = create<{ aspect: number }>(() => ({ aspect: REF_ASPECT }));
+export const canvasAspect = (): number => useAspect.getState().aspect;
+
+/** Counts fly requests, so a caller can tell whether anything flew since its own request. */
+export const flySeq = (): number => useRequests.getState().seq;
 
 /** Calls `fn` whenever a camera fly is requested; returns the unsubscribe. */
 export const onCameraFly = (fn: () => void): (() => void) =>
@@ -40,29 +47,29 @@ export function useCameraTween(): { tweenTo: (pose: CameraPose, ms?: number) => 
   return { tweenTo };
 }
 
-function landmarkPose(layout: SceneLayout, cp: Checkpoint, altitude: number): CameraPose {
+function landmarkPose(layout: SceneLayout, cp: Checkpoint, altitude: number, aspect: number): CameraPose {
   const f = landmarkFraming(layout, altitude, landmarkBox(cp).size * silhouette(cp).aspect);
-  return frameStack(f.x, f.height, f.minDist);
+  return frameStack(f.x, f.height, f.minDist, aspect);
 }
 
 /** The view's framing, widened to take in the next landmark once the tallest stack passes 9 m. */
-export function viewPose(layout: SceneLayout, view: View): CameraPose {
+export function viewPose(layout: SceneLayout, view: View, aspect: number): CameraPose {
   const next = landmarksFor(layout.maxHeight, null).next;
-  if (next) return landmarkPose(layout, next, next.height);
+  if (next) return landmarkPose(layout, next, next.height, aspect);
   const f = viewFraming(layout, view);
-  return frameStack(f.x, f.height, f.minDist);
+  return frameStack(f.x, f.height, f.minDist, aspect);
 }
 
 /** Frames the towers and the checkpoint at this altitude. */
-export function flyToAltitude(altitude: number, layout: SceneLayout): void {
+export function flyToAltitude(altitude: number, layout: SceneLayout, aspect: number): void {
   const cp = landmarksFor(layout.maxHeight, altitude).next;
   const f = landmarkFraming(layout, altitude, 0);
-  tweenTo(cp ? landmarkPose(layout, cp, altitude) : frameStack(f.x, f.height, f.minDist));
+  tweenTo(cp ? landmarkPose(layout, cp, altitude, aspect) : frameStack(f.x, f.height, f.minDist, aspect));
 }
 
 /** Back to the current view's own framing. */
-export function flyHome(layout: SceneLayout, view: View): void {
-  tweenTo(viewPose(layout, view));
+export function flyHome(layout: SceneLayout, view: View, aspect: number): void {
+  tweenTo(viewPose(layout, view, aspect));
 }
 
 interface Controls {
@@ -79,7 +86,7 @@ export function CameraRig(): null {
   const seen = useRef(useRequests.getState().seq);
   const active = useRef<{ from: CameraPose; to: CameraPose; start: number; ms: number } | null>(null);
 
-  useEffect(() => setViewAspect(size.width / size.height), [size]);
+  useEffect(() => useAspect.setState({ aspect: size.width / size.height }), [size]);
 
   useEffect(() => {
     if (!controls) return;

@@ -7,6 +7,7 @@
 .header { position:absolute; top:12px; right:16px; z-index:5; display:flex; align-items:center; gap:10px; padding:5px 6px 5px 12px; border-radius:18px; background:rgba(10,14,40,.7); color:#e8ecff; font-size:13px; }
 .header button, .header a, .action { border:0; border-radius:14px; padding:5px 11px; background:#7c8cff; color:#fff; font:inherit; font-size:12px; font-weight:600; cursor:pointer; text-decoration:none; white-space:nowrap; }
 .header button { background:#2c3770; }
+.headerError { color:#ffb4b4; font-size:12px; }
 
 .banner { position:absolute; top:56px; left:50%; transform:translateX(-50%); z-index:5; display:flex; align-items:center; gap:12px; max-width:calc(100% - 32px); padding:8px 8px 8px 14px; border-radius:10px; background:rgba(60,24,24,.92); border:1px solid #a4505a; color:#ffe8e8; font-size:13px; }
 .banner.warn { background:rgba(58,44,14,.92); border-color:#b8923a; color:#fff3dc; }

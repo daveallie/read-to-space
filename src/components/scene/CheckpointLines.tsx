@@ -27,6 +27,7 @@ export function checkpointLabels(layout: SceneLayout): SceneLabel[] {
     kind: 'checkpoint',
     position: [x1, cp.height, Z],
     text: `${cp.icon} ${cp.name} · ${formatHeight(cp.height)}`,
+    short: `${cp.icon} ${formatHeight(cp.height)}`,
   }));
 }
 
