@@ -11,6 +11,7 @@ export function Legend({ books, mode }: { books: StackBook[]; mode: ColourMode }
   if (mode === 'cover') return null;
   return (
     <div className={s.card} data-testid="legend">
+      <div className={s.lbl}>{mode === 'series' ? 'Series' : 'Genres'}</div>
       <ul className={s.legend}>
         {rows.map((r) => (
           <li key={r.key}>

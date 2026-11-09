@@ -73,7 +73,12 @@ export function LabelProjector({ labels, registry }: { labels: SceneLabel[]; reg
         continue;
       }
       el.style.visibility = 'visible';
-      el.style.transform = `translate3d(${((_v.x + 1) / 2) * size.width}px, ${((1 - _v.y) / 2) * size.height}px, 0)`;
+      const x = ((_v.x + 1) / 2) * size.width;
+      el.style.transform = `translate3d(${x}px, ${((1 - _v.y) / 2) * size.height}px, 0)`;
+      if (l.kind === 'checkpoint' && el.firstElementChild instanceof HTMLElement) {
+        const flip = x + 6 + el.offsetWidth > size.width;
+        el.firstElementChild.style.transform = flip ? 'translate(calc(-100% - 6px), -50%)' : KIND_STYLE.checkpoint.transform!;
+      }
     }
   });
 

@@ -10,6 +10,7 @@ test('stats panel: periods, colour-by legend, same-date', async ({ page }) => {
   await expect(panel.getByTestId('period-height')).toHaveText(/\d+(\.\d+)? (cm|m)/);
 
   const total = sampleLibrary(todayLocal()).books.length;
+  await panel.getByRole('button', { name: 'Years' }).click();
   await panel.getByRole('button', { name: 'All time' }).click();
   await expect(panel.getByTestId('period-books')).toContainText(`${total} books`);
 
@@ -23,5 +24,6 @@ test('stats panel: periods, colour-by legend, same-date', async ({ page }) => {
   const label = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
   await expect(panel.getByText(new RegExp(`By ${label} \\d{4}`)).first()).toBeVisible();
 
+  await page.waitForTimeout(2000);
   await page.screenshot({ path: 'test-results/panel.png' });
 });

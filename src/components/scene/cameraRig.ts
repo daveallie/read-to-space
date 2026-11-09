@@ -14,6 +14,18 @@ const useRequests = create<{ seq: number; pose: CameraPose | null }>(() => ({ se
 
 const tweenTo = (pose: CameraPose) => useRequests.setState((s) => ({ seq: s.seq + 1, pose }));
 
+let pendingFly: CameraPose | null = null;
+
+/** The next view change flies here instead of framing the whole view. */
+export const setPendingFly = (pose: CameraPose | null) => {
+  pendingFly = pose;
+};
+export const takePendingFly = (): CameraPose | null => {
+  const p = pendingFly;
+  pendingFly = null;
+  return p;
+};
+
 export function useCameraTween(): { tweenTo: (pose: CameraPose) => void } {
   return { tweenTo };
 }

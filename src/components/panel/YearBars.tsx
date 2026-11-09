@@ -4,7 +4,7 @@ import { formatHeight } from '@/lib/domain/format';
 import type { Group } from '@/lib/domain/stacks';
 import s from './panel.module.css';
 
-export function YearBars({ years, selected, onSelect }: { years: Group[]; selected: number; onSelect(year: number): void }) {
+export function YearBars({ years, selected, onSelect }: { years: Group[]; selected: number | null; onSelect(year: number): void }) {
   const max = Math.max(...years.map((y) => y.height), 0.0001);
   return (
     <div className={s.card}>

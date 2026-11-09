@@ -9,7 +9,7 @@ import { todayLocal } from '@/lib/domain/dates';
 import { formatHeight } from '@/lib/domain/format';
 import type { View } from '@/lib/domain/stacks';
 import type { Library } from '@/lib/domain/types';
-import { CameraRig, FOV, frameStack, useCameraTween } from './cameraRig';
+import { CameraRig, FOV, frameStack, takePendingFly, useCameraTween } from './cameraRig';
 import { checkpointLabels, CheckpointLines } from './CheckpointLines';
 import { InstancedBooks, useBooks } from './InstancedBooks';
 import { PERSON_OFFSET, sceneLayout, viewFraming, type SceneLayout } from './layout';
@@ -47,7 +47,7 @@ function ViewFramer({ layout, view }: { layout: SceneLayout; view: View }) {
     if (framed.current === view) return;
     framed.current = view;
     const f = viewFraming(layout, view);
-    tweenTo(frameStack(f.x, f.height, f.minDist));
+    tweenTo(takePendingFly() ?? frameStack(f.x, f.height, f.minDist));
   }, [layout, view, tweenTo]);
 
   return null;

@@ -7,7 +7,7 @@ import { todayLocal } from '@/lib/domain/dates';
 import { formatHeight } from '@/lib/domain/format';
 import { computeStats, groupsFor, yearOnlyCount } from '@/lib/domain/stacks';
 import type { Library } from '@/lib/domain/types';
-import { frameStack, useCameraTween } from '../scene/cameraRig';
+import { frameStack, setPendingFly, useCameraTween } from '../scene/cameraRig';
 import { sceneLayout, viewFraming } from '../scene/layout';
 import { ColourBy } from './ColourBy';
 import { Legend } from './Legend';
@@ -17,8 +17,10 @@ import { PeriodTabs } from './PeriodTabs';
 import { SameDate } from './SameDate';
 import { YearBars } from './YearBars';
 
-// Lets the view-change framing tween start first, then overrides it with the fly-to.
-const FLY_DELAY_MS = 60;
+function latestYear(books: Library['books'], fallback: number): number {
+  const years = books.map((b) => b.finish.year).filter((y): y is number => y !== null);
+  return years.length ? Math.max(...years) : fallback;
+}
 
 function ago(fetchedAt: string, now: number): string {
   const min = Math.max(0, Math.round((now - Date.parse(fetchedAt)) / 60_000));
@@ -41,7 +43,7 @@ export function StatsPanel({ library, status, onRefresh }: Props) {
   const setColourMode = useUI((st) => st.setColourMode);
   const { tweenTo } = useCameraTween();
   const [today] = useState(todayLocal);
-  const [pickedYear, setPickedYear] = useState(today.year);
+  const [pickedYear, setPickedYear] = useState(() => latestYear(library.books, today.year));
   const [now, setNow] = useState<number | null>(null);
 
   useEffect(() => {
@@ -59,7 +61,6 @@ export function StatsPanel({ library, status, onRefresh }: Props) {
   const years = useMemo(() => groupsFor(books, { kind: 'years' }, today), [books, today]);
   const periodBooks = view.kind === 'all' ? books : (years.find((y) => y.key === String(year))?.books ?? []);
   const stats = computeStats(periodBooks);
-  const total = useMemo(() => computeStats(books), [books]);
 
   const selectTab = (kind: 'all' | 'years' | 'months') => {
     if (kind === 'all') setView({ kind: 'all' });
@@ -77,12 +78,12 @@ export function StatsPanel({ library, status, onRefresh }: Props) {
     const layout = sceneLayout(books, yearsView, today);
     const stack = layout.stacks.find((st) => st.key === String(y));
     if (!stack) return;
-    const fly = () => tweenTo(frameStack(stack.x, stack.height, Math.max(2.5, viewFraming(layout, yearsView).minDist / 3)));
+    const pose = frameStack(stack.x, stack.height, Math.max(2.5, viewFraming(layout, yearsView).minDist / 3));
     if (view.kind === 'years') {
-      fly();
+      tweenTo(pose);
     } else {
+      setPendingFly(pose);
       setView(yearsView);
-      setTimeout(fly, FLY_DELAY_MS);
     }
   };
 
@@ -105,10 +106,10 @@ export function StatsPanel({ library, status, onRefresh }: Props) {
         </div>
         {yearOnly > 0 && <div className={s.muted}>+{yearOnly} books finished sometime in {year}</div>}
       </div>
-      <Legend books={books} mode={colourMode} />
-      <NextCheckpoint height={total.height} />
+      <Legend books={periodBooks} mode={colourMode} />
+      <NextCheckpoint height={stats.height} />
       {view.kind === 'years' && <SameDate books={books} years={years.map((y) => Number(y.key))} today={today} />}
-      <YearBars years={years} selected={year} onSelect={selectYear} />
+      <YearBars years={years} selected={view.kind === 'all' ? null : year} onSelect={selectYear} />
       <div className={s.refresh}>
         <span className={s.muted}>Updated {now === null ? '…' : ago(library.fetchedAt, now)}</span>
         <button onClick={onRefresh} disabled={status === 'refreshing'} aria-busy={status === 'refreshing'}>
