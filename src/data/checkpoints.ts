@@ -5,6 +5,8 @@ export interface Checkpoint {
   height: number;
   /** SVG path in a 100x100 box with the base at y=100 */
   silhouette: string;
+  /** Something up in the sky: shown as a marker at its altitude, not a ground-standing silhouette. */
+  aloft?: true;
 }
 
 export const CHECKPOINTS: Checkpoint[] = [
@@ -141,6 +143,7 @@ export const CHECKPOINTS: Checkpoint[] = [
     name: 'Cruising altitude',
     icon: '✈️',
     height: 11000,
+    aloft: true,
     silhouette:
       'M2 80 L10 62 H18 L24 76 H58 L38 40 H50 L82 72 H96 Q100 80 96 88 H70 L50 100 H40 L50 88 H10 Z',
   },
@@ -149,6 +152,7 @@ export const CHECKPOINTS: Checkpoint[] = [
     name: 'Weather balloon',
     icon: '🎈',
     height: 35000,
+    aloft: true,
     silhouette:
       'M50 0 C80 0 88 30 70 62 L54 76 V84 H58 V100 H42 V84 H46 V76 L30 62 C12 30 20 0 50 0 Z',
   },
@@ -157,7 +161,8 @@ export const CHECKPOINTS: Checkpoint[] = [
     name: 'Kármán line (space)',
     icon: '🚀',
     height: 100000,
+    aloft: true,
     silhouette:
-      'M0 100 V74 Q50 40 100 74 V100 Z M40 38 L46 28 V14 Q50 2 54 14 V28 L60 38 Z',
+      'M36 100 L44 80 V30 Q50 0 56 30 V80 L64 100 Z',
   },
 ];

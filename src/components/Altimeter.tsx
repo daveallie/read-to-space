@@ -4,13 +4,14 @@ import { useMemo, useState } from 'react';
 import { useUI } from '@/lib/client/store';
 import { CHECKPOINTS, gaugePosition } from '@/lib/domain/checkpoints';
 import { todayLocal } from '@/lib/domain/dates';
-import { groupsFor } from '@/lib/domain/stacks';
 import type { StackBook } from '@/lib/domain/types';
-import { formatMetres } from './scene/formatMetres';
+import { formatHeight } from '@/lib/domain/format';
+import { flyHome } from './scene/cameraRig';
+import { sceneLayout } from './scene/layout';
 
 const MIN_GAP = 0.03;
 const COLUMN_PX = 22;
-const GAUGE_X = 84;
+const GAUGE_X = 112;
 
 /** Low checkpoints crowd together on a log scale, so spill close notches into extra columns. */
 function notchColumns(positions: number[]): number[] {
@@ -29,7 +30,8 @@ export function Altimeter({ books }: { books: StackBook[] }) {
   const view = useUI((s) => s.view);
   const flyTo = useUI((s) => s.flyTo);
   const [today] = useState(todayLocal);
-  const height = useMemo(() => Math.max(0, ...groupsFor(books, view, today).map((g) => g.height)), [books, view, today]);
+  const layout = useMemo(() => sceneLayout(books, view, today), [books, view, today]);
+  const height = layout.maxHeight;
   const positions = CHECKPOINTS.map((c) => gaugePosition(c.height));
   const columns = notchColumns(positions);
 
@@ -37,7 +39,7 @@ export function Altimeter({ books }: { books: StackBook[] }) {
     <nav
       data-testid="altimeter"
       aria-label="Altimeter"
-      style={{ position: 'absolute', left: 16, top: '12vh', bottom: '12vh', width: 150, pointerEvents: 'none', font: '11px system-ui, sans-serif' }}
+      style={{ position: 'absolute', left: 16, top: '12vh', bottom: '12vh', width: 180, pointerEvents: 'none', font: '11px system-ui, sans-serif' }}
     >
       <div style={{ position: 'absolute', left: GAUGE_X - 14, top: -18, color: '#fff', textShadow: '0 1px 2px #000' }}>100 km</div>
       <div
@@ -52,8 +54,14 @@ export function Altimeter({ books }: { books: StackBook[] }) {
           boxShadow: '0 0 0 1px rgba(255,255,255,.5)',
         }}
       />
-      <div
+      <button
+        type="button"
         data-testid="altimeter-you"
+        title="Fly back to your stack"
+        onClick={() => {
+          flyTo(null);
+          flyHome(layout, view);
+        }}
         style={{
           position: 'absolute',
           right: `calc(100% - ${GAUGE_X - 2}px)`,
@@ -64,14 +72,18 @@ export function Altimeter({ books }: { books: StackBook[] }) {
           fontWeight: 600,
           background: 'rgba(10,14,40,.7)',
           padding: '1px 5px',
+          border: 'none',
           borderRadius: 6,
+          font: 'inherit',
+          cursor: 'pointer',
+          pointerEvents: 'auto',
         }}
       >
-        You {formatMetres(height)} ▸
-      </div>
+        Your stack {formatHeight(height)} ▸
+      </button>
       {CHECKPOINTS.map((c, i) => {
         const ahead = c.height > height;
-        const label = ahead ? `${c.name}: ${formatMetres(c.height - height)} to go` : `${c.name}: ${formatMetres(c.height)}`;
+        const label = ahead ? `${c.name}: ${formatHeight(c.height - height)} to go` : `${c.name}: ${formatHeight(c.height)}`;
         return (
           <button
             key={c.id}

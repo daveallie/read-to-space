@@ -1,6 +1,10 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
-test('altimeter notches fly the camera to each checkpoint altitude', async ({ page }) => {
+const altitude = (page: Page) => page.evaluate(() => window.__rts?.cameraAltitude ?? NaN);
+const poll = (page: Page) => expect.poll(() => altitude(page), { timeout: 5_000 });
+
+test('altimeter notches fly the camera to each checkpoint altitude and back to the stack', async ({ page }) => {
+  test.setTimeout(90_000);
   const errors: string[] = [];
   page.on('console', (m) => {
     if (m.type() === 'error') errors.push(m.text());
@@ -13,28 +17,44 @@ test('altimeter notches fly the camera to each checkpoint altitude', async ({ pa
   const altimeter = page.locator('[data-testid=altimeter]');
   await expect(altimeter).toBeVisible();
   await expect(altimeter.locator('[data-checkpoint]')).toHaveCount(20);
+  const notch = (id: string) => altimeter.locator(`[data-checkpoint=${id}]`);
+  const shot = async (name: string) => {
+    await page.waitForTimeout(1300);
+    await page.screenshot({ path: `test-results/altimeter-${name}.png` });
+  };
 
-  const altitude = () => page.evaluate(() => window.__rts?.cameraAltitude ?? NaN);
+  await notch('coffee-table').click();
+  await shot('coffee-table');
 
-  await altimeter.locator('[data-checkpoint=statue-of-liberty]').click();
-  await page.waitForTimeout(1500);
-  await page.screenshot({ path: 'test-results/altimeter-liberty.png' });
+  await notch('statue-of-liberty').click();
+  await poll(page).toBeGreaterThan(60);
+  await shot('liberty');
 
-  await altimeter.locator('[data-checkpoint=eiffel-tower]').click();
-  await page.waitForTimeout(1500);
-  const eiffel = await altitude();
-  expect(eiffel).toBeGreaterThan(100);
-  expect(eiffel).toBeLessThan(1000);
+  await notch('eiffel-tower').click();
+  await poll(page).toBeGreaterThan(100);
+  await poll(page).toBeLessThan(1000);
 
-  await altimeter.locator('[data-checkpoint=karman-line]').click();
-  await page.waitForTimeout(1500);
-  await page.screenshot({ path: 'test-results/altimeter-karman.png' });
-  expect(await altitude()).toBeGreaterThan(50000);
+  for (const id of ['empire-state-building', 'burj-khalifa', 'mount-everest']) {
+    await notch(id).click();
+    await shot(id);
+  }
 
-  await altimeter.locator('[data-checkpoint=coffee-table]').click();
-  await page.waitForTimeout(1500);
-  await page.screenshot({ path: 'test-results/altimeter-coffee-table.png' });
-  expect(await altitude()).toBeLessThan(10);
+  await notch('karman-line').click();
+  await poll(page).toBeGreaterThan(50000);
+  await shot('karman');
+
+  const pin = page.locator('[data-testid=stack-pin]').getByRole('button', { name: /Your stack/ });
+  await expect(pin).toBeVisible();
+  await expect(page.locator('[data-label=stack]').first()).toBeHidden();
+  await pin.click();
+  await poll(page).toBeLessThan(10);
+  await expect(pin).toBeHidden();
+  await expect(page.locator('[data-label=stack]').first()).toBeVisible();
+
+  await notch('burj-khalifa').click();
+  await poll(page).toBeGreaterThan(300);
+  await page.locator('[data-testid=altimeter-you]').click();
+  await poll(page).toBeLessThan(10);
 
   expect(errors).toEqual([]);
 });

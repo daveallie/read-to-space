@@ -9,13 +9,22 @@ describe('atmosphereAt', () => {
     expect(atmosphereAt(1e7).sky).toBe(1);
   });
 
-  test('stars only above 20 km, the Earth only above 2 km', () => {
+  test('stars only above 20 km', () => {
     expect(atmosphereAt(20_000).stars).toBe(0);
     expect(atmosphereAt(30_000).stars).toBeGreaterThan(0);
     expect(atmosphereAt(100_000).stars).toBe(1);
-    expect(atmosphereAt(2_000).earth).toBe(0);
-    expect(atmosphereAt(5_000).earth).toBeCloseTo(0.5, 6);
-    expect(atmosphereAt(20_000).earth).toBe(1);
+  });
+
+  test('the opaque Earth appears above 100 m and the flat ground fades out over it by 1 km', () => {
+    expect(atmosphereAt(50)).toMatchObject({ earth: false, ground: 1 });
+    expect(atmosphereAt(550)).toMatchObject({ earth: true, ground: 0.5 });
+    expect(atmosphereAt(1_000).ground).toBe(0);
+  });
+
+  test('the Earth turns from ground green to ocean blue between 2 and 20 km', () => {
+    expect(atmosphereAt(2_000).ocean).toBe(0);
+    expect(atmosphereAt(11_000).ocean).toBeCloseTo(0.5, 6);
+    expect(atmosphereAt(20_000).ocean).toBe(1);
   });
 });
 

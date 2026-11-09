@@ -6,18 +6,44 @@ import { useUI } from '@/lib/client/store';
 import type { Checkpoint } from '@/lib/domain/checkpoints';
 import type { View } from '@/lib/domain/stacks';
 import { flyToAltitude } from './cameraRig';
-import { landmarkLeft, landmarksFor, type SceneLayout } from './layout';
+import { landmarkBox, landmarkLeft, landmarksFor, type SceneLayout } from './layout';
 import { silhouette } from './silhouettes';
 
 const noRaycast = () => null;
+// After the ground, which turns transparent while it fades out and would otherwise sort over these depthless fills.
+const RENDER_ORDER = 1;
+
+function Fill({ opacity }: { opacity: number }) {
+  return <meshBasicMaterial color="#f4f8ff" transparent opacity={opacity} depthWrite={false} side={DoubleSide} />;
+}
 
 function Silhouette({ cp, x, z, opacity }: { cp: Checkpoint; x: number; z: number; opacity: number }) {
+  const { size, base } = landmarkBox(cp);
   return (
-    <mesh geometry={silhouette(cp).geometry} position={[x, 0, z]} scale={[cp.height, cp.height, 1]} raycast={noRaycast}>
-      <meshBasicMaterial color="#f4f8ff" transparent opacity={opacity} depthWrite={false} side={DoubleSide} />
+    <mesh
+      geometry={silhouette(cp).geometry}
+      position={[x, base, z]}
+      scale={[size, size, 1]}
+      raycast={noRaycast}
+      renderOrder={RENDER_ORDER}
+    >
+      <Fill opacity={opacity} />
     </mesh>
   );
 }
+
+/** A thin band across the scene marking an aloft checkpoint's altitude. */
+function AltitudeBand({ cp, x }: { cp: Checkpoint; x: number }) {
+  const thickness = landmarkBox(cp).size * 0.08;
+  return (
+    <mesh position={[x, cp.height, -0.5]} raycast={noRaycast} renderOrder={RENDER_ORDER}>
+      <planeGeometry args={[cp.height * 1.6, thickness]} />
+      <Fill opacity={0.22} />
+    </mesh>
+  );
+}
+
+const widthOf = (cp: Checkpoint) => landmarkBox(cp).size * silhouette(cp).aspect;
 
 export function Landmarks({ layout, view }: { layout: SceneLayout; view: View }) {
   const flyTarget = useUI((s) => s.flyTarget);
@@ -25,7 +51,6 @@ export function Landmarks({ layout, view }: { layout: SceneLayout; view: View })
   const { next, trophy } = landmarksFor(layout.maxHeight, flyTarget?.altitude ?? null);
   const flown = useRef<typeof flyTarget>(null);
   const seenView = useRef(view);
-  const autoFramed = useRef<{ cp: Checkpoint; view: View } | null>(null);
 
   useEffect(() => {
     if (seenView.current === view) return;
@@ -39,30 +64,17 @@ export function Landmarks({ layout, view }: { layout: SceneLayout; view: View })
     flyToAltitude(flyTarget.altitude, layout);
   }, [flyTarget, layout]);
 
-  const auto = flyTarget ? null : next;
-  useEffect(() => {
-    if (!auto) {
-      autoFramed.current = null;
-      return;
-    }
-    if (autoFramed.current?.cp === auto && autoFramed.current.view === view) return;
-    autoFramed.current = { cp: auto, view };
-    flyToAltitude(auto.height, layout);
-  }, [auto, view, layout]);
-
   const tower = layout.stacks.reduce((a, s) => (s.height > a.height ? s : a), { x: 0, height: 0 });
+  const nextX = next ? landmarkLeft(layout, widthOf(next)) : 0;
 
   return (
     <group>
-      {next && <Silhouette cp={next} x={landmarkLeft(layout, next.height * silhouette(next).aspect)} z={0} opacity={0.35} />}
+      {next && <Silhouette cp={next} x={nextX} z={0} opacity={0.35} />}
+      {next?.aloft && <AltitudeBand cp={next} x={nextX} />}
       {trophy && (
-        <Silhouette
-          cp={trophy}
-          x={tower.x - (trophy.height * silhouette(trophy).aspect) / 2}
-          z={-0.5 - trophy.height * 0.1}
-          opacity={0.5}
-        />
+        <Silhouette cp={trophy} x={tower.x - widthOf(trophy) / 2} z={-0.5 - landmarkBox(trophy).size * 0.1} opacity={0.5} />
       )}
+      {trophy?.aloft && <AltitudeBand cp={trophy} x={tower.x} />}
     </group>
   );
 }

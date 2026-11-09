@@ -10,15 +10,16 @@ import { formatHeight } from '@/lib/domain/format';
 import type { View } from '@/lib/domain/stacks';
 import type { Library } from '@/lib/domain/types';
 import { Atmosphere } from './Atmosphere';
-import { CAMERA_DIR, CameraRig, FOV, frameStack, takePendingFly, useCameraTween } from './cameraRig';
+import { CAMERA_DIR, CameraRig, flyHome, FOV, takePendingFly, useCameraTween, viewPose } from './cameraRig';
 import { checkpointLabels, CheckpointLines } from './CheckpointLines';
 import { DetailedBooks } from './DetailedBooks';
 import { InstancedBooks, useBooks } from './InstancedBooks';
 import { Landmarks } from './Landmarks';
-import { PERSON_OFFSET, sceneLayout, viewFraming, type SceneLayout } from './layout';
+import { PERSON_OFFSET, sceneLayout, type SceneLayout } from './layout';
 import { Person } from './Person';
 import { SameDateMarkers } from './SameDateMarkers';
 import { LabelLayer, LabelProjector, type SceneLabel } from './SceneLabels';
+import { StackPin, StackPinProjector } from './StackPin';
 import { exposeTestHooks } from './testHooks';
 
 function stackLabels(layout: SceneLayout): SceneLabel[] {
@@ -35,8 +36,7 @@ function ViewFramer({ layout, view }: { layout: SceneLayout; view: View }) {
   useEffect(() => {
     if (framed.current === view) return;
     framed.current = view;
-    const f = viewFraming(layout, view);
-    tweenTo(takePendingFly() ?? frameStack(f.x, f.height, f.minDist));
+    tweenTo(takePendingFly() ?? viewPose(layout, view));
   }, [layout, view, tweenTo]);
 
   return null;
@@ -80,10 +80,14 @@ export function SceneRoot({ library }: { library: Library }) {
   const layout = useMemo(() => sceneLayout(library.books, view, today), [library.books, view, today]);
   const labels = useMemo(() => [...checkpointLabels(layout), ...stackLabels(layout)], [layout]);
   const labelRegistry = useRef(new Map<string, HTMLDivElement>());
-  const [initial] = useState(() => {
-    const f = viewFraming(layout, view);
-    return frameStack(f.x, f.height, f.minDist);
-  });
+  const labelsWrap = useRef<HTMLDivElement>(null);
+  const pin = useRef<HTMLDivElement>(null);
+  const flyTo = useUI((s) => s.flyTo);
+  const goHome = useCallback(() => {
+    flyTo(null);
+    flyHome(layout, view);
+  }, [flyTo, layout, view]);
+  const [initial] = useState(() => viewPose(layout, view));
 
   useEffect(() => exposeTestHooks({ ready: false }), []);
   const onSettled = useCallback(() => exposeTestHooks({ ready: true }), []);
@@ -105,6 +109,7 @@ export function SceneRoot({ library }: { library: Library }) {
           <DetailedBooks />
         </InstancedBooks>
         <LabelProjector labels={labels} registry={labelRegistry} />
+        <StackPinProjector layout={layout} pin={pin} labels={labelsWrap} />
         <OrbitControls
           makeDefault
           target={initial.target}
@@ -116,10 +121,12 @@ export function SceneRoot({ library }: { library: Library }) {
         />
         <CameraRig />
         <ViewFramer layout={layout} view={view} />
-        {/* After ViewFramer so its landmark framing wins when both tween on a view change. */}
         <Landmarks layout={layout} view={view} />
       </Canvas>
-      <LabelLayer labels={labels} registry={labelRegistry} />
+      <div ref={labelsWrap}>
+        <LabelLayer labels={labels} registry={labelRegistry} />
+      </div>
+      <StackPin pinRef={pin} height={layout.maxHeight} onClick={goHome} />
     </div>
   );
 }

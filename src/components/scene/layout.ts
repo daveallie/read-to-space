@@ -59,6 +59,15 @@ export function landmarksFor(
   return { next, trophy: p.passed && p.passed !== next ? p.passed : null };
 }
 
+const ALOFT_SCALE = 0.06;
+
+/** Drawn size and base height of a checkpoint's silhouette: true scale on the ground, a marker centred on its altitude when aloft. */
+export function landmarkBox(cp: Checkpoint): { size: number; base: number } {
+  if (!cp.aloft) return { size: cp.height, base: 0 };
+  const size = cp.height * ALOFT_SCALE;
+  return { size, base: cp.height - size / 2 };
+}
+
 export function landmarkLeft(l: SceneLayout, width: number): number {
   return l.maxX + BOOK_HALF + 0.6 * width;
 }

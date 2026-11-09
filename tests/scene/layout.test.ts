@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { makeBook } from '../helpers/book';
 import {
+  landmarkBox,
   landmarkFraming,
   landmarkLeft,
   landmarksFor,
@@ -9,6 +10,7 @@ import {
   viewFraming,
 } from '@/components/scene/layout';
 import { frameStack, CAMERA_DIR } from '@/components/scene/framing';
+import { CHECKPOINTS } from '@/lib/domain/checkpoints';
 
 const T = { year: 2026, month: 11, day: 9 };
 const at = (y: number | null) =>
@@ -97,6 +99,17 @@ describe('landmarks', () => {
     expect(f.x).toBeCloseTo((l.minX - 0.9 + left + 50) / 2, 6);
     expect(f.minDist).toBeGreaterThan(left + 50 - (l.minX - 0.9));
     expect(landmarkFraming(l, 0.45, 0.4).height).toBe(20);
+  });
+
+  test('ground landmarks stand at true scale; aloft ones are icon-sized markers centred on their altitude', () => {
+    const at = (id: string) => CHECKPOINTS.find((c) => c.id === id)!;
+    expect(landmarkBox(at('statue-of-liberty'))).toEqual({ size: 93, base: 0 });
+    for (const id of ['cruising-altitude', 'weather-balloon', 'karman-line']) {
+      const cp = at(id);
+      const { size, base } = landmarkBox(cp);
+      expect(size).toBeLessThan(cp.height * 0.1);
+      expect(base + size / 2).toBeCloseTo(cp.height, 6);
+    }
   });
 
   test('shadows cover the scene up to 300 m, then switch off', () => {

@@ -4,7 +4,9 @@ import type { Vector3 } from 'three';
 import { create } from 'zustand';
 import { easeInOutCubic } from './animation';
 import { frameStack, type CameraPose } from './framing';
-import { landmarkFraming, landmarksFor, type SceneLayout } from './layout';
+import type { Checkpoint } from '@/lib/domain/checkpoints';
+import type { View } from '@/lib/domain/stacks';
+import { landmarkBox, landmarkFraming, landmarksFor, viewFraming, type SceneLayout } from './layout';
 import { silhouette } from './silhouettes';
 
 export { CAMERA_DIR, FOV, frameStack, type CameraPose } from './framing';
@@ -32,11 +34,29 @@ export function useCameraTween(): { tweenTo: (pose: CameraPose) => void } {
   return { tweenTo };
 }
 
-/** Frames the towers and the silhouette of the checkpoint at this altitude. */
+function landmarkPose(layout: SceneLayout, cp: Checkpoint, altitude: number): CameraPose {
+  const f = landmarkFraming(layout, altitude, landmarkBox(cp).size * silhouette(cp).aspect);
+  return frameStack(f.x, f.height, f.minDist);
+}
+
+/** The view's framing, widened to take in the next landmark once the tallest stack passes 9 m. */
+export function viewPose(layout: SceneLayout, view: View): CameraPose {
+  const next = landmarksFor(layout.maxHeight, null).next;
+  if (next) return landmarkPose(layout, next, next.height);
+  const f = viewFraming(layout, view);
+  return frameStack(f.x, f.height, f.minDist);
+}
+
+/** Frames the towers and the checkpoint at this altitude. */
 export function flyToAltitude(altitude: number, layout: SceneLayout): void {
   const cp = landmarksFor(layout.maxHeight, altitude).next;
-  const f = landmarkFraming(layout, altitude, cp ? cp.height * silhouette(cp).aspect : 0);
-  tweenTo(frameStack(f.x, f.height, f.minDist));
+  const f = landmarkFraming(layout, altitude, 0);
+  tweenTo(cp ? landmarkPose(layout, cp, altitude) : frameStack(f.x, f.height, f.minDist));
+}
+
+/** Back to the current view's own framing. */
+export function flyHome(layout: SceneLayout, view: View): void {
+  tweenTo(viewPose(layout, view));
 }
 
 interface Controls {

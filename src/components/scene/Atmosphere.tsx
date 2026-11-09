@@ -7,10 +7,10 @@ import {
   Color,
   type DirectionalLight,
   type Group,
-  type LineBasicMaterial,
   type Material,
   type Mesh,
   type MeshStandardMaterial,
+  type Object3D,
   type PerspectiveCamera,
   type Points,
   type ShaderMaterial,
@@ -21,6 +21,8 @@ import { shadowExtent, type SceneLayout } from './layout';
 import { exposeTestHooks } from './testHooks';
 
 const SKY_LOW = new Color('#a9d4f5');
+const GROUND = new Color('#5f8a4f');
+const OCEAN = new Color('#3d6d8c');
 const SKY_SPACE = new Color('#03040c');
 const SUN_DIR = new Vector3(3, 6, 4).normalize();
 const STAR_RADIUS = 1000;
@@ -50,7 +52,23 @@ function fadeableStars(points: Points) {
   m.fragmentShader = m.fragmentShader
     .replace('uniform float fade;', 'uniform float fade;\nuniform float uAlpha;')
     .replace('gl_FragColor = vec4(vColor, opacity);', 'gl_FragColor = vec4(vColor, opacity * uAlpha);');
+  if (process.env.NODE_ENV !== 'production' && !m.fragmentShader.includes('opacity * uAlpha')) {
+    console.error('drei <Stars> shader changed: the star fade patch did not apply');
+  }
+  // Opaque list (blending stays additive) so the stars draw before the depthless Earth instead of over it.
+  m.transparent = false;
   m.needsUpdate = true;
+}
+
+function setOpacity(o: Object3D, opacity: number) {
+  const m = (o as Mesh).material as Material | undefined;
+  if (!m) return;
+  const transparent = opacity < 1;
+  if (m.transparent !== transparent) {
+    m.transparent = transparent;
+    m.needsUpdate = true;
+  }
+  m.opacity = opacity;
 }
 
 export function Atmosphere({ layout }: { layout: SceneLayout }) {
@@ -66,6 +84,7 @@ export function Atmosphere({ layout }: { layout: SceneLayout }) {
   }, []);
 
   useFrame(({ camera }) => {
+    starGroup.current?.position.copy(camera.position);
     const alt = camera.position.y;
     if (alt === lastAltitude.current) return;
     lastAltitude.current = alt;
@@ -81,19 +100,15 @@ export function Atmosphere({ layout }: { layout: SceneLayout }) {
     }
 
     if (ground.current) {
-      ground.current.visible = a.earth < 1;
-      ground.current.traverse((o) => {
-        const m = (o as Mesh).material as Material | undefined;
-        if (m) m.opacity = 1 - a.earth;
-      });
+      ground.current.visible = a.ground > 0;
+      ground.current.traverse((o) => setOpacity(o, a.ground));
     }
     if (earth.current) {
-      earth.current.visible = a.earth > 0;
-      (earth.current.material as MeshStandardMaterial).opacity = a.earth;
+      earth.current.visible = a.earth;
+      (earth.current.material as MeshStandardMaterial).color.lerpColors(GROUND, OCEAN, a.ocean);
     }
     if (starGroup.current && stars.current) {
       starGroup.current.visible = a.stars > 0;
-      starGroup.current.position.copy(camera.position);
       const u = (stars.current.material as ShaderMaterial).uniforms.uAlpha;
       if (u) u.value = a.stars;
     }
@@ -109,18 +124,14 @@ export function Atmosphere({ layout }: { layout: SceneLayout }) {
       <group ref={ground}>
         <mesh rotation-x={-Math.PI / 2} receiveShadow>
           <circleGeometry args={[1000, 64]} />
-          <meshStandardMaterial color="#5f8a4f" roughness={1} transparent />
+          <meshStandardMaterial color={GROUND} roughness={1} />
         </mesh>
-        <gridHelper
-          args={[20, 40, '#86b06f', '#6f9a5b']}
-          position-y={0.001}
-          onUpdate={(g) => ((g.material as LineBasicMaterial).transparent = true)}
-        />
+        <gridHelper args={[20, 40, '#86b06f', '#6f9a5b']} position-y={0.001} />
       </group>
-      {/* No depth writes, drawn before the ground: at this radius float precision is ~0.5 m, so it must never fight y = 0. */}
+      {/* Opaque but depthless and drawn first: at this radius float precision is ~0.5 m, so it must never fight y = 0. */}
       <mesh ref={earth} position={[0, -EARTH_RADIUS, 0]} renderOrder={-1} visible={false}>
         <sphereGeometry args={[EARTH_RADIUS, 256, 160, 0, Math.PI * 2, 0, 0.6]} />
-        <meshStandardMaterial color="#3d6d8c" roughness={1} transparent opacity={0} depthWrite={false} />
+        <meshStandardMaterial color={GROUND} roughness={1} depthWrite={false} />
       </mesh>
       {/* Starfield shaders skip log depth, so drawing them first lets the Earth and stacks cover them. */}
       <group ref={starGroup} visible={false} renderOrder={-2}>
