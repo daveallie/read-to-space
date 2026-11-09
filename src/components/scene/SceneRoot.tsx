@@ -34,6 +34,9 @@ function ViewFramer({ layout, view }: { layout: SceneLayout; view: View }) {
   const { tweenTo } = useCameraTween();
   const framed = useRef(view);
 
+  // The initial pose is computed before the canvas is measured; refit once its aspect is known.
+  useEffect(() => tweenTo(viewPose(layout, framed.current), 0), []); // eslint-disable-line react-hooks/exhaustive-deps
+
   useEffect(() => {
     if (framed.current === view) return;
     framed.current = view;
@@ -93,7 +96,13 @@ function TestHooks() {
   return null;
 }
 
-export function SceneRoot({ library }: { library: Library }) {
+interface Props {
+  library: Library;
+  autoRotate?: boolean;
+  dpr?: [number, number];
+}
+
+export function SceneRoot({ library, autoRotate = false, dpr = [1, 2] }: Props) {
   const view = useUI((s) => s.view);
   const colourMode = useUI((s) => s.colourMode);
   const [today] = useState(todayLocal);
@@ -116,7 +125,7 @@ export function SceneRoot({ library }: { library: Library }) {
     <div style={{ position: 'relative', width: '100%', height: '100%' }}>
       <Canvas
         shadows="percentage"
-        dpr={[1, 2]}
+        dpr={dpr}
         gl={{ antialias: true, logarithmicDepthBuffer: true }}
         camera={{ fov: FOV, near: 0.01, far: 500000, position: initial.position.toArray() }}
         onPointerMissed={() => useUI.getState().pop(null)}
@@ -137,6 +146,8 @@ export function SceneRoot({ library }: { library: Library }) {
           target={initial.target}
           enableDamping
           zoomToCursor
+          autoRotate={autoRotate}
+          autoRotateSpeed={0.6}
           minDistance={0.25}
           maxDistance={250000}
           maxPolarAngle={Math.PI * 0.495}

@@ -3,7 +3,7 @@ import { useEffect, useRef } from 'react';
 import type { Vector3 } from 'three';
 import { create } from 'zustand';
 import { easeInOutCubic } from './animation';
-import { frameStack, type CameraPose } from './framing';
+import { frameStack, setViewAspect, type CameraPose } from './framing';
 import type { Checkpoint } from '@/lib/domain/checkpoints';
 import type { View } from '@/lib/domain/stacks';
 import { landmarkBox, landmarkFraming, landmarksFor, viewFraming, type SceneLayout } from './layout';
@@ -14,9 +14,9 @@ export { CAMERA_DIR, FOV, frameStack, type CameraPose } from './framing';
 export const TWEEN_MS = 1100;
 
 // A store rather than R3F state so panels outside the Canvas can request fly-tos too.
-const useRequests = create<{ seq: number; pose: CameraPose | null }>(() => ({ seq: 0, pose: null }));
+const useRequests = create<{ seq: number; pose: CameraPose | null; ms: number }>(() => ({ seq: 0, pose: null, ms: TWEEN_MS }));
 
-const tweenTo = (pose: CameraPose) => useRequests.setState((s) => ({ seq: s.seq + 1, pose }));
+const tweenTo = (pose: CameraPose, ms = TWEEN_MS) => useRequests.setState((s) => ({ seq: s.seq + 1, pose, ms }));
 
 /** Calls `fn` whenever a camera fly is requested; returns the unsubscribe. */
 export const onCameraFly = (fn: () => void): (() => void) =>
@@ -36,7 +36,7 @@ export const takePendingFly = (): CameraPose | null => {
   return p;
 };
 
-export function useCameraTween(): { tweenTo: (pose: CameraPose) => void } {
+export function useCameraTween(): { tweenTo: (pose: CameraPose, ms?: number) => void } {
   return { tweenTo };
 }
 
@@ -74,9 +74,12 @@ interface Controls {
 
 export function CameraRig(): null {
   const camera = useThree((s) => s.camera);
+  const size = useThree((s) => s.size);
   const controls = useThree((s) => s.controls) as unknown as Controls | null;
   const seen = useRef(useRequests.getState().seq);
-  const active = useRef<{ from: CameraPose; to: CameraPose; start: number } | null>(null);
+  const active = useRef<{ from: CameraPose; to: CameraPose; start: number; ms: number } | null>(null);
+
+  useEffect(() => setViewAspect(size.width / size.height), [size]);
 
   useEffect(() => {
     if (!controls) return;
@@ -89,15 +92,15 @@ export function CameraRig(): null {
 
   useFrame(() => {
     if (!controls) return;
-    const { seq, pose } = useRequests.getState();
+    const { seq, pose, ms } = useRequests.getState();
     const now = performance.now();
     if (seq !== seen.current && pose) {
       seen.current = seq;
-      active.current = { from: { position: camera.position.clone(), target: controls.target.clone() }, to: pose, start: now };
+      active.current = { from: { position: camera.position.clone(), target: controls.target.clone() }, to: pose, start: now, ms };
     }
     const t = active.current;
     if (!t) return;
-    const p = Math.min(1, (now - t.start) / TWEEN_MS);
+    const p = t.ms > 0 ? Math.min(1, (now - t.start) / t.ms) : 1;
     const e = easeInOutCubic(p);
     camera.position.lerpVectors(t.from.position, t.to.position, e);
     controls.target.lerpVectors(t.from.target, t.to.target, e);

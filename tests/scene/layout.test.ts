@@ -9,7 +9,7 @@ import {
   shadowExtent,
   viewFraming,
 } from '@/components/scene/layout';
-import { frameStack, CAMERA_DIR } from '@/components/scene/framing';
+import { frameStack, CAMERA_DIR, setViewAspect } from '@/components/scene/framing';
 import { CHECKPOINTS } from '@/lib/domain/checkpoints';
 
 const T = { year: 2026, month: 11, day: 9 };
@@ -61,10 +61,31 @@ describe('frameStack', () => {
     expect(position.clone().sub(target).normalize().dot(CAMERA_DIR)).toBeCloseTo(1, 6);
   });
 
+  test('a narrow canvas backs off so the same width stays in view', () => {
+    const wide = frameStack(0, 0, 4).position.distanceTo(frameStack(0, 0, 4).target);
+    setViewAspect(1.3 / 2);
+    try {
+      const { position, target } = frameStack(0, 0, 4);
+      expect(position.distanceTo(target)).toBeCloseTo(wide * 2, 6);
+    } finally {
+      setViewAspect(1.3);
+    }
+  });
+
   test('never closer than minDist and never targets below 0.35 m', () => {
     const { position, target } = frameStack(0, 0, 2.5);
     expect(target.y).toBe(0.35);
     expect(position.distanceTo(target)).toBeCloseTo(2.5, 6);
+  });
+});
+
+describe('viewFraming', () => {
+  test('years view leaves room right of the checkpoint lines for their labels', () => {
+    const l = sceneLayout([at(2023), at(2024), at(2025), at(2026)], { kind: 'years' }, T);
+    const f = viewFraming(l, { kind: 'years' });
+    const left = l.minX - 0.9;
+    expect(f.x).toBeGreaterThan((left + l.maxX) / 2 + 0.3);
+    expect(f.minDist).toBeGreaterThan((l.maxX - left + 2) * 1.2);
   });
 });
 

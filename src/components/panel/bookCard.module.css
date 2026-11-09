@@ -15,3 +15,8 @@
 .card p { margin:0 0 14px; }
 .hc { display:block; text-align:center; padding:9px; border-radius:8px; background:#7c8cff; color:#fff; text-decoration:none; font-weight:600; }
 .popped [data-label] > * { visibility:hidden; }
+
+@keyframes rise { from { opacity:0; transform:translateY(12px); } }
+@media (max-width: 720px) {
+  .card { left:44px; right:8px; top:auto; bottom:8px; width:auto; max-height:55%; transform:none; animation-name:rise; }
+}

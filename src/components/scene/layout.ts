@@ -38,11 +38,16 @@ export function sceneLayout(books: StackBook[], view: View, today: Today): Scene
 }
 
 export const PERSON_OFFSET = 0.9;
+// Checkpoint labels sit right of the line ends and the altimeter covers the left edge: widen the
+// framing for both and shift right for the labels, so they don't flip over the last stack.
+const EDGE_ROOM = 1.2;
+const LABEL_SHIFT = 0.07;
 
 export function viewFraming(l: SceneLayout, view: View): { x: number; height: number; minDist: number } {
   if (view.kind === 'all') return { x: 0, height: l.maxHeight, minDist: 2.5 };
   const left = l.minX - PERSON_OFFSET;
-  return { x: (left + l.maxX) / 2, height: l.maxHeight, minDist: Math.max(2.5, (l.maxX - left + 2) * 1.2) };
+  const minDist = Math.max(2.5, (l.maxX - left + 2) * 1.2) * EDGE_ROOM;
+  return { x: (left + l.maxX) / 2 + LABEL_SHIFT * minDist, height: l.maxHeight, minDist };
 }
 
 export const LANDMARK_MIN_STACK = 9;

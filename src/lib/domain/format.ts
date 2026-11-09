@@ -2,7 +2,8 @@ import type { Finish, Format } from './types';
 
 export function formatHeight(m: number): string {
   if (m < 1) return `${Math.round(m * 100)} cm`;
-  if (m < 1000) return `${m.toFixed(2)} m`;
+  if (m < 9.995) return `${m.toFixed(2)} m`;
+  if (m < 999.5) return `${Math.round(m)} m`;
   const km = m / 1000;
   return km < 10 ? `${km.toFixed(1)} km` : `${Math.round(km)} km`;
 }

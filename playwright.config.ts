@@ -8,6 +8,8 @@ export default defineConfig({
     command: `npx next dev -p ${port}`,
     port,
     reuseExistingServer: true,
+    // An empty value beats .env.local, so `/` shows the landing page instead of the dev-token redirect.
+    env: { HARDCOVER_DEV_TOKEN: '' },
   },
   use: {
     baseURL: `http://localhost:${port}`,

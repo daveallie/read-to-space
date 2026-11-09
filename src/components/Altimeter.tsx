@@ -12,6 +12,7 @@ import { sceneLayout } from './scene/layout';
 const MIN_GAP = 0.03;
 const COLUMN_PX = 22;
 const GAUGE_X = 112;
+const COMPACT_GAUGE_X = 6;
 
 /** Low checkpoints crowd together on a log scale, so spill close notches into extra columns. */
 function notchColumns(positions: number[]): number[] {
@@ -26,7 +27,8 @@ function notchColumns(positions: number[]): number[] {
 
 const pct = (p: number) => `${(p * 100).toFixed(3)}%`;
 
-export function Altimeter({ books }: { books: StackBook[] }) {
+/** `compact` is the 28 px phone gauge: notches become ticks and the stack marker drops its text. */
+export function Altimeter({ books, compact = false }: { books: StackBook[]; compact?: boolean }) {
   const view = useUI((s) => s.view);
   const flyTo = useUI((s) => s.flyTo);
   const [today] = useState(todayLocal);
@@ -34,18 +36,30 @@ export function Altimeter({ books }: { books: StackBook[] }) {
   const height = layout.maxHeight;
   const positions = CHECKPOINTS.map((c) => gaugePosition(c.height));
   const columns = notchColumns(positions);
+  const gaugeX = compact ? COMPACT_GAUGE_X : GAUGE_X;
+  const youText = `Your stack ${formatHeight(height)}`;
 
   return (
     <nav
       data-testid="altimeter"
       aria-label="Altimeter"
-      style={{ position: 'absolute', left: 16, top: '12vh', bottom: '12vh', width: 180, pointerEvents: 'none', font: '11px system-ui, sans-serif' }}
+      style={{
+        position: 'absolute',
+        left: compact ? 8 : 16,
+        top: compact ? 64 : '12vh',
+        bottom: compact ? 24 : '12vh',
+        width: compact ? 28 : 180,
+        pointerEvents: 'none',
+        font: '11px system-ui, sans-serif',
+      }}
     >
-      <div style={{ position: 'absolute', left: GAUGE_X - 14, top: -18, color: '#fff', textShadow: '0 1px 2px #000' }}>100 km</div>
+      <div style={{ position: 'absolute', left: compact ? 0 : GAUGE_X - 14, top: -18, color: '#fff', textShadow: '0 1px 2px #000', whiteSpace: 'nowrap', fontSize: compact ? 9 : undefined }}>
+        100 km
+      </div>
       <div
         style={{
           position: 'absolute',
-          left: GAUGE_X,
+          left: gaugeX,
           top: 0,
           bottom: 0,
           width: 4,
@@ -58,6 +72,7 @@ export function Altimeter({ books }: { books: StackBook[] }) {
         type="button"
         data-testid="altimeter-you"
         title="Fly back to your stack"
+        aria-label={compact ? youText : undefined}
         onClick={() => {
           flyTo(null);
           flyHome(layout, view);
@@ -77,13 +92,25 @@ export function Altimeter({ books }: { books: StackBook[] }) {
           font: 'inherit',
           cursor: 'pointer',
           pointerEvents: 'auto',
+          ...(compact && {
+            right: undefined,
+            left: gaugeX - 4,
+            width: 12,
+            height: 12,
+            padding: 0,
+            background: '#f4a261',
+            boxShadow: '0 0 0 2px rgba(10,14,40,.8)',
+          }),
         }}
       >
-        Your stack {formatHeight(height)} ▸
+        {compact ? null : `${youText} ▸`}
       </button>
       {CHECKPOINTS.map((c, i) => {
         const ahead = c.height > height;
         const label = ahead ? `${c.name}: ${formatHeight(c.height - height)} to go` : `${c.name}: ${formatHeight(c.height)}`;
+        const notch = compact
+          ? { left: gaugeX + 7, width: 14, height: 10, fontSize: 8, lineHeight: '8px', borderRadius: 3 }
+          : { left: GAUGE_X + 8 + columns[i] * COLUMN_PX, width: 20, height: 18, fontSize: 11, lineHeight: '16px', borderRadius: 5 };
         return (
           <button
             key={c.id}
@@ -94,19 +121,14 @@ export function Altimeter({ books }: { books: StackBook[] }) {
             onClick={() => flyTo(c.height)}
             style={{
               position: 'absolute',
-              left: GAUGE_X + 8 + columns[i] * COLUMN_PX,
+              ...notch,
               bottom: pct(positions[i]),
               transform: 'translateY(50%)',
-              width: 20,
-              height: 18,
               padding: 0,
               border: ahead ? '1px dashed rgba(255,255,255,.6)' : '1px solid rgba(255,255,255,.9)',
-              borderRadius: 5,
               background: ahead ? 'rgba(10,14,40,.35)' : 'rgba(255,255,255,.85)',
               opacity: ahead ? 0.7 : 1,
               filter: ahead ? 'grayscale(1)' : undefined,
-              fontSize: 11,
-              lineHeight: '16px',
               cursor: 'pointer',
               pointerEvents: 'auto',
             }}

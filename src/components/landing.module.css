@@ -1,0 +1,9 @@
+.landing { position:fixed; inset:0; background:#03040c; font-family:system-ui,-apple-system,sans-serif; color:#e8ecff; }
+.backdrop { position:absolute; inset:0; pointer-events:none; }
+.hero { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); width:min(440px, calc(100% - 32px)); display:flex; flex-direction:column; align-items:center; gap:14px; padding:28px 24px; border-radius:16px; background:rgba(10,14,40,.72); backdrop-filter:blur(6px); text-align:center; }
+.hero h1 { margin:0; font-size:34px; letter-spacing:-.01em; }
+.pitch { margin:0; font-size:16px; line-height:1.45; color:#c6ceff; }
+.login { margin-top:6px; padding:11px 22px; border-radius:22px; background:#7c8cff; color:#fff; font-weight:600; text-decoration:none; }
+.login:hover { background:#8d9bff; }
+.demo { font-size:13px; color:#98a2d4; text-decoration:underline; }
+.notice { margin:0; padding:8px 12px; border-radius:10px; background:rgba(58,44,14,.85); border:1px solid #b8923a; color:#fff3dc; font-size:13px; }

@@ -1,35 +1,174 @@
 'use client';
 
 import dynamic from 'next/dynamic';
+import { useRouter } from 'next/navigation';
+import { useRef, useState, type PointerEvent } from 'react';
+import { clearCachedLibrary } from '@/lib/client/libraryCache';
+import { usePhone } from '@/lib/client/usePhone';
 import { useUI } from '@/lib/client/store';
-import { useLibrary } from '@/lib/client/useLibrary';
+import { useLibrary, type LibraryError } from '@/lib/client/useLibrary';
+import { formatHeight } from '@/lib/domain/format';
+import { computeStats } from '@/lib/domain/stacks';
+import type { Library } from '@/lib/domain/types';
 import { Altimeter } from './Altimeter';
+import s from './appShell.module.css';
 import { BookCard, BookTooltip } from './panel/BookCard';
 import cardStyles from './panel/bookCard.module.css';
 import { StatsPanel } from './panel/StatsPanel';
 
 const SceneRoot = dynamic(() => import('./scene/SceneRoot').then((m) => m.SceneRoot), { ssr: false });
 
-export function AppShell({ source }: { source: 'api' | 'demo' }) {
-  const { library, status, refresh } = useLibrary(source);
-  const pointing = useUI((s) => s.hoveredId !== null && s.poppedId === null);
-  const popped = useUI((s) => s.poppedId !== null);
+const EMPTY: Library = { userId: 0, username: '', fetchedAt: new Date(0).toISOString(), books: [] };
+const LOGIN = '/api/auth/login';
+const DRAG_PX = 24;
+
+function Header({ source, username }: { source: 'api' | 'demo'; username: string | null }) {
+  const router = useRouter();
+  const logOut = async () => {
+    await fetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
+    await clearCachedLibrary().catch(() => {});
+    router.replace('/');
+  };
   return (
-    <main style={{ position: 'fixed', inset: 0, display: 'grid', gridTemplateColumns: '1fr 340px' }}>
+    <header className={s.header}>
+      {source === 'demo' ? (
+        <>
+          <span>Demo</span>
+          <a href={LOGIN}>Log in with Hardcover</a>
+        </>
+      ) : (
+        <>
+          {username && <span>{username}</span>}
+          <button type="button" onClick={() => void logOut()}>
+            Log out
+          </button>
+        </>
+      )}
+    </header>
+  );
+}
+
+function Banner({ error, hasLibrary, onRetry }: { error: LibraryError; hasLibrary: boolean; onRetry(): void }) {
+  if (error === 'unauthorized') {
+    return (
+      <div className={s.banner} role="alert">
+        Your Hardcover login expired
+        <a className={s.action} href={LOGIN}>
+          Log in again
+        </a>
+      </div>
+    );
+  }
+  return (
+    <div className={`${s.banner} ${s.warn}`} role="alert">
+      {hasLibrary ? "Couldn't reach Hardcover — showing your last saved stack" : "Couldn't reach Hardcover"}
+      <button type="button" className={s.action} onClick={onRetry}>
+        Retry
+      </button>
+    </div>
+  );
+}
+
+function Footer() {
+  const contact = process.env.NEXT_PUBLIC_CONTACT_EMAIL;
+  return (
+    <footer className={s.footer}>
+      Data from{' '}
+      <a href="https://hardcover.app" target="_blank" rel="noopener">
+        Hardcover
+      </a>
+      {contact && (
+        <>
+          {' · '}Takedown requests: <a href={`mailto:${contact}`}>{contact}</a>
+        </>
+      )}
+      {' · '}We don&apos;t store your reading data.
+    </footer>
+  );
+}
+
+/** Tap toggles; a vertical drag past DRAG_PX opens or closes. */
+function useSheet(popped: boolean) {
+  const [want, setExpanded] = useState(false);
+  const start = useRef<number | null>(null);
+  const dragged = useRef(false);
+  // A popped book's card needs the scene column, so the sheet steps aside.
+  const expanded = want && !popped;
+
+  return {
+    expanded,
+    handle: {
+      onPointerDown(e: PointerEvent) {
+        start.current = e.clientY;
+        dragged.current = false;
+      },
+      onPointerUp(e: PointerEvent) {
+        if (start.current === null) return;
+        const dy = e.clientY - start.current;
+        start.current = null;
+        if (Math.abs(dy) < DRAG_PX) return;
+        dragged.current = true;
+        setExpanded(dy < 0);
+      },
+      onClick() {
+        if (dragged.current) dragged.current = false;
+        else setExpanded(!expanded);
+      },
+    },
+  };
+}
+
+export function AppShell({ source }: { source: 'api' | 'demo' }) {
+  const { library, status, error, refresh } = useLibrary(source);
+  const pointing = useUI((st) => st.hoveredId !== null && st.poppedId === null);
+  const popped = useUI((st) => st.poppedId !== null);
+  const phone = usePhone();
+  const sheet = useSheet(popped);
+  const loading = !library && status === 'loading';
+
+  return (
+    <main className={s.shell}>
       <div
-        className={popped ? cardStyles.popped : undefined}
-        style={{ position: 'relative', minWidth: 0, cursor: pointing ? 'pointer' : undefined }}
+        className={`${s.scene} ${popped ? cardStyles.popped : ''}`}
+        style={{ cursor: pointing ? 'pointer' : undefined }}
       >
+        <SceneRoot
+          key={library ? 'library' : 'empty'}
+          library={library ?? EMPTY}
+          autoRotate={loading}
+          dpr={phone ? [1, 1.5] : [1, 2]}
+        />
         {library && (
           <>
-            <SceneRoot library={library} />
-            <Altimeter books={library.books} />
+            <Altimeter books={library.books} compact={phone} />
             <BookTooltip books={library.books} />
             <BookCard books={library.books} />
           </>
         )}
+        <Header source={source} username={library?.username ?? null} />
+        {error && <Banner error={error} hasLibrary={!!library} onRetry={refresh} />}
+        {loading && <div className={`${s.notice} ${s.loading}`}>Fetching your library from Hardcover…</div>}
+        {library && library.books.length === 0 && <div className={s.notice}>Your stack starts with your first finished book.</div>}
       </div>
-      {library && <StatsPanel library={library} status={status} onRefresh={refresh} />}
+      <div className={s.side} data-testid="bottom-sheet" data-expanded={phone ? String(sheet.expanded) : undefined}>
+        <button type="button" className={s.handle} aria-expanded={sheet.expanded} {...sheet.handle}>
+          {!sheet.expanded && (
+            <b>
+              🚀 Read to Space{library && library.books.length > 0 && ` · ${formatHeight(computeStats(library.books).height)}`}
+            </b>
+          )}
+          {sheet.expanded ? 'Hide stats' : 'Show stats'}
+        </button>
+        {library ? (
+          <StatsPanel library={library} status={status} onRefresh={refresh} />
+        ) : (
+          <aside className={s.placeholder}>
+            <h1>🚀 Read to Space</h1>
+            {loading ? 'Your stats will appear once your library arrives.' : 'No stack to show yet.'}
+          </aside>
+        )}
+        <Footer />
+      </div>
     </main>
   );
 }

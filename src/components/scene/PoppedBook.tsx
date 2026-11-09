@@ -2,7 +2,7 @@
 
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
-import { BoxGeometry, Group, Mesh, Quaternion, Vector3, type Camera } from 'three';
+import { BoxGeometry, Group, Mesh, PerspectiveCamera, Quaternion, Vector3, type Camera } from 'three';
 import { useUI } from '@/lib/client/store';
 import type { StackBook } from '@/lib/domain/types';
 import { easeInOutCubic } from './animation';
@@ -49,8 +49,15 @@ function frontPose(camera: Camera): Pose {
   const fwd = camera.getWorldDirection(new Vector3());
   const right = new Vector3().crossVectors(fwd, camera.up).normalize();
   const up = new Vector3().crossVectors(right, fwd).normalize();
+  // Portrait canvases put the card under the book, so centre it higher and further back to fit the width.
+  const portrait = camera instanceof PerspectiveCamera && camera.aspect < 1 ? camera.aspect : null;
+  const dist = portrait ? FRONT_DIST / portrait : FRONT_DIST;
   return {
-    p: camera.position.clone().addScaledVector(fwd, FRONT_DIST).addScaledVector(right, RIGHT_OFFSET).addScaledVector(up, 0.01),
+    p: camera.position
+      .clone()
+      .addScaledVector(fwd, dist)
+      .addScaledVector(right, portrait ? 0 : RIGHT_OFFSET)
+      .addScaledVector(up, portrait ? dist * 0.17 : 0.01),
     q: camera.quaternion.clone().multiply(FACE_CAMERA),
   };
 }
