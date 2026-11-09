@@ -121,6 +121,7 @@ export function Atmosphere({ layout }: { layout: SceneLayout }) {
       <color ref={background} attach="background" args={[SKY_LOW]} />
       <hemisphereLight args={['#dbe8ff', '#46603a', 1.1]} />
       <Sun layout={layout} />
+      <directionalLight position={[-6, 2, 1]} intensity={1.3} color="#fff0dc" />
       <group ref={ground}>
         <mesh rotation-x={-Math.PI / 2} receiveShadow>
           <circleGeometry args={[1000, 64]} />

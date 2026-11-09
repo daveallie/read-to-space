@@ -51,8 +51,8 @@ export function useBooks(): BooksContextValue {
   return ctx;
 }
 
-// BoxGeometry face order: +x, -x, +y (cover), -y (back), +z (spine), -z; the three page edges stay cream.
-const EDGE_FACES = [1, 1, 0, 0, 0, 1];
+// BoxGeometry face order: +x, -x, +y (cover), -y (back), +z (spine), -z; the three page edges lean cream, keeping a hint of the cover colour.
+const EDGE_FACES = [0.8, 0.8, 0, 0, 0, 0.8];
 const EDGE = new Color('#f1e8d4');
 
 function bookGeometry(): BoxGeometry {

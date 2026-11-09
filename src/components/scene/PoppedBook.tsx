@@ -2,7 +2,7 @@
 
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
-import { BoxGeometry, Group, Mesh, MeshStandardMaterial, Quaternion, Vector3, type Camera } from 'three';
+import { BoxGeometry, Group, Mesh, Quaternion, Vector3, type Camera } from 'three';
 import { useUI } from '@/lib/client/store';
 import type { StackBook } from '@/lib/domain/types';
 import { easeInOutCubic } from './animation';
@@ -69,7 +69,6 @@ export function PoppedBook() {
   const group = useRef<Group>(null);
   const popped = useRef<Popped | null>(null);
   const geometry = useMemo(() => new BoxGeometry(1, 1, 1), []);
-  const edge = useMemo(() => new MeshStandardMaterial({ color: '#f1e8d4', roughness: 0.95 }), []);
 
   const enableControls = (on: boolean) => {
     const controls = get().controls as unknown as Controls | null;
@@ -116,9 +115,8 @@ export function PoppedBook() {
     () => () => {
       finishRef.current();
       geometry.dispose();
-      edge.dispose();
     },
-    [geometry, edge],
+    [geometry],
   );
 
   const open = (book: StackBook, now: number) => {
@@ -137,7 +135,7 @@ export function PoppedBook() {
       latest.current.setCoverColour(book.id, avg);
       repaintSpine(book, tex, latest.current.colourOf(book.id));
     });
-    const mesh = new Mesh(geometry, [edge, edge, tex.cover, tex.back, tex.spine, edge]);
+    const mesh = new Mesh(geometry, [tex.ends[0], tex.ends[1], tex.cover, tex.back, tex.spine, tex.ends[2]]);
     mesh.scale.set(book.dims.length, book.dims.thickness, book.dims.width);
     mesh.position.copy(from.p);
     mesh.quaternion.copy(from.q);

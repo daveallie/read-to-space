@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { fitSpineText } from '@/components/scene/textures';
+import { endStrips, fitSpineText } from '@/components/scene/textures';
 
 const m = (t: string, f: string) => t.length * parseFloat(f.match(/(\d+(\.\d+)?)px/)![1]) * 0.55;
 
@@ -34,4 +34,13 @@ test('very long author truncates to 40% of the width', () => {
   expect(r.author.endsWith('…')).toBe(true);
   expect(m(r.author, `${r.authorFontSize}px x`)).toBeLessThanOrEqual(1024 * 0.4);
   expect(r.title).toBe('Short');
+});
+
+test('end strips: hardcover boards are thicker, both stay visible and bounded', () => {
+  const dims = { thickness: 0.03, length: 0.2, width: 0.13 };
+  const hard = endStrips({ sizing: 'hardcover', dims });
+  const soft = endStrips({ sizing: 'paperback', dims });
+  expect(hard.board).toBeGreaterThan(soft.board);
+  expect(soft.board).toBeGreaterThanOrEqual(2);
+  expect(endStrips({ sizing: 'hardcover', dims: { ...dims, thickness: 0.005 } }).board).toBeLessThanOrEqual(32 * 0.3);
 });

@@ -176,3 +176,34 @@ export function averageColour(img: CanvasImageSource): string {
   const n = d.length / 4;
   return '#' + [r, gr, b].map((v) => Math.round(v / n).toString(16).padStart(2, '0')).join('');
 }
+
+export const END_W = 64;
+export const END_H = 32;
+const PAGES = '#f1e8d4';
+const MIN_STRIP_PX = 2;
+
+/** Cover-board strip sizes in canvas px: one at the top and bottom, plus the wrapped spine on the spine side. */
+export function endStrips(b: Pick<StackBook, 'sizing' | 'dims'>, w = END_W, h = END_H): { board: number; spine: number } {
+  const board = b.sizing === 'hardcover' ? 0.004 : 0.0012;
+  return {
+    board: Math.min(h * 0.3, Math.max(MIN_STRIP_PX, (board / 2 / b.dims.thickness) * h)),
+    spine: Math.min(w * 0.2, Math.max(MIN_STRIP_PX, (board / b.dims.width) * w)),
+  };
+}
+
+/** Page-end face: cover-coloured boards above and below cream pages; `spine` is the canvas side the spine is on. */
+export function drawEnd(canvas: HTMLCanvasElement, book: StackBook, colour: string, spine: 'left' | 'right' | 'none'): void {
+  const g = canvas.getContext('2d');
+  if (!g) return;
+  const { width: w, height: h } = canvas;
+  const s = endStrips(book, w, h);
+  g.fillStyle = PAGES;
+  g.fillRect(0, 0, w, h);
+  g.fillStyle = 'rgba(90,70,40,.07)';
+  for (let y = s.board + 1; y < h - s.board; y += 2) g.fillRect(0, y, w, 1);
+  g.fillStyle = colour;
+  g.fillRect(0, 0, w, s.board);
+  g.fillRect(0, h - s.board, w, s.board);
+  if (spine === 'left') g.fillRect(0, 0, s.spine, h);
+  if (spine === 'right') g.fillRect(w - s.spine, 0, s.spine, h);
+}

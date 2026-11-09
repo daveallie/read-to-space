@@ -8,7 +8,7 @@ import { bookPointerHandlers } from './bookPointer';
 import { useBooks } from './InstancedBooks';
 import { pickNear, viewTest, type NearCandidate } from './nearSet';
 import { TextureCache } from './textureCache';
-import { averageColour, COVER_H, COVER_W, drawCover, drawSpine, loadCover, SPINE_WIDTH, spineHeight } from './textures';
+import { averageColour, COVER_H, COVER_W, drawCover, drawEnd, drawSpine, END_H, END_W, loadCover, SPINE_WIDTH, spineHeight } from './textures';
 
 const PICK_MS = 200;
 const NEW_PER_PICK = 20;
@@ -18,6 +18,8 @@ export interface BookTextures {
   spine: MeshStandardMaterial;
   cover: MeshStandardMaterial;
   back: MeshStandardMaterial;
+  /** Page-end faces for +x, -x and -z (the fore-edge). */
+  ends: [MeshStandardMaterial, MeshStandardMaterial, MeshStandardMaterial];
   colour: string;
   disposed: boolean;
   dispose(): void;
@@ -47,8 +49,15 @@ export function createTextures(book: StackBook, colour: string, anisotropy: numb
   drawSpine(spineCanvas, book, colour);
   const coverCanvas = canvas(COVER_W, COVER_H);
   drawCover(coverCanvas, book, null);
+  const endMaterial = (spineSide: 'left' | 'right' | 'none') => {
+    const c = canvas(END_W, END_H);
+    drawEnd(c, book, colour, spineSide);
+    return new MeshStandardMaterial({ map: texture(c, anisotropy), roughness: 0.95 });
+  };
   return {
     spineCanvas,
+    // +x has u=0 on the spine (+z) side; -x is mirrored.
+    ends: [endMaterial('left'), endMaterial('right'), endMaterial('none')],
     spine: new MeshStandardMaterial({ map: texture(spineCanvas, anisotropy), roughness: 0.6 }),
     cover: new MeshStandardMaterial({ map: texture(coverCanvas, anisotropy), roughness: 0.55 }),
     back: new MeshStandardMaterial({ color: colour, roughness: 0.6 }),
@@ -58,7 +67,8 @@ export function createTextures(book: StackBook, colour: string, anisotropy: numb
       this.disposed = true;
       this.spine.map?.dispose();
       this.cover.map?.dispose();
-      [this.spine, this.cover, this.back].forEach((m) => m.dispose());
+      this.ends.forEach((m) => m.map?.dispose());
+      [this.spine, this.cover, this.back, ...this.ends].forEach((m) => m.dispose());
     },
   };
 }
@@ -78,6 +88,12 @@ export function repaintSpine(book: StackBook, t: BookTextures, colour: string): 
   t.colour = colour;
   drawSpine(t.spineCanvas, book, colour);
   if (t.spine.map) t.spine.map.needsUpdate = true;
+  t.ends.forEach((m, i) => {
+    const map = m.map;
+    if (!map) return;
+    drawEnd(map.image as HTMLCanvasElement, book, colour, (['left', 'right', 'none'] as const)[i]);
+    map.needsUpdate = true;
+  });
   t.back.color.set(colour);
 }
 
@@ -94,7 +110,6 @@ export function DetailedBooks() {
   const camera = useThree((s) => s.camera);
   const anisotropy = useThree((s) => s.gl.capabilities.getMaxAnisotropy());
   const geometry = useMemo(() => new BoxGeometry(1, 1, 1), []);
-  const edge = useMemo(() => new MeshStandardMaterial({ color: '#f1e8d4', roughness: 0.95 }), []);
   const [lod] = useState(() => (coarsePointer() ? { count: 60, spineWidth: 512 } : { count: 150, spineWidth: SPINE_WIDTH }));
   const [near, setNear] = useState<Near[]>([]);
   const [shownIds] = useState(() => new Set<string>());
@@ -110,8 +125,7 @@ export function DetailedBooks() {
 
   useEffect(() => () => {
     geometry.dispose();
-    edge.dispose();
-  }, [geometry, edge]);
+  }, [geometry]);
 
   // Clearing (not discarding) the cache lets StrictMode's remount re-pick with fresh textures.
   useEffect(
@@ -224,7 +238,7 @@ export function DetailedBooks() {
           key={book.id}
           ref={(m) => register(book.id, book, m)}
           geometry={geometry}
-          material={[edge, edge, tex.cover, tex.back, tex.spine, edge]}
+          material={[tex.ends[0], tex.ends[1], tex.cover, tex.back, tex.spine, tex.ends[2]]}
           userData={{ bookId: book.id, tex }}
           visible={false}
           castShadow
