@@ -5,6 +5,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { BoxGeometry, CanvasTexture, Mesh, MeshStandardMaterial, SRGBColorSpace, type Intersection, type Raycaster } from 'three';
 import type { StackBook } from '@/lib/domain/types';
 import { useBooks } from './InstancedBooks';
+import { pickNear, viewTest, type NearCandidate } from './nearSet';
 import { TextureCache } from './textureCache';
 import { averageColour, COVER_H, COVER_W, drawCover, drawSpine, loadCover, SPINE_WIDTH, spineHeight } from './textures';
 
@@ -84,8 +85,9 @@ export function DetailedBooks() {
   const geometry = useMemo(() => new BoxGeometry(1, 1, 1), []);
   const edge = useMemo(() => new MeshStandardMaterial({ color: '#f1e8d4', roughness: 0.95 }), []);
   const [lod] = useState(() => (coarsePointer() ? { count: 60, spineWidth: 512 } : { count: 150, spineWidth: SPINE_WIDTH }));
-  const [cache] = useState(() => new TextureCache<BookTextures>(2 * lod.count));
   const [near, setNear] = useState<Near[]>([]);
+  const [shownIds] = useState(() => new Set<string>());
+  const [cache] = useState(() => new TextureCache<BookTextures>(2 * lod.count, (id) => shownIds.has(id)));
   const meshes = useRef(new Map<string, { mesh: Mesh; book: StackBook }>());
   const lastPick = useRef(-Infinity);
   const pickedKey = useRef('');
@@ -150,24 +152,27 @@ export function DetailedBooks() {
     if (now - lastPick.current >= PICK_MS) {
       lastPick.current = now;
       const cam = camera.position;
-      const candidates: { book: StackBook; d: number }[] = [];
+      const inView = viewTest(camera);
+      const candidates: NearCandidate[] = [];
       for (const book of books) {
         const p = layout.placements.get(book.id);
-        if (p) candidates.push({ book, d: (p.x - cam.x) ** 2 + (p.y - cam.y) ** 2 + (p.z - cam.z) ** 2 });
+        if (!p) continue;
+        const d2 = (p.x - cam.x) ** 2 + (p.y - cam.y) ** 2 + (p.z - cam.z) ** 2;
+        candidates.push({ id: book.id, d2, onScreen: inView(p, d2) });
       }
-      candidates.sort((a, b) => a.d - b.d);
       // Books past the per-tick creation budget stay instanced until a later tick builds their textures.
       let budget = NEW_PER_PICK;
       const next: Near[] = [];
-      for (const { book } of candidates.slice(0, lod.count)) {
-        let tex = cache.get(book.id);
+      for (const id of pickNear(candidates, shownIds, lod.count)) {
+        const book = books[bookIndex.get(id)!];
+        let tex = cache.get(id);
         if (!tex && budget > 0) {
           budget--;
           tex = createFor(book);
         }
         if (tex) next.push({ book, tex });
       }
-      const key = next.map((n) => n.book.id).join('|');
+      const key = next.map((n) => n.book.id).sort().join('|');
       if (key !== pickedKey.current) {
         pickedKey.current = key;
         setNear(next);
@@ -185,9 +190,13 @@ export function DetailedBooks() {
   });
 
   useLayoutEffect(() => {
-    near.forEach((n) => setHidden(n.book.id, true));
+    shownIds.clear();
+    near.forEach((n) => {
+      shownIds.add(n.book.id);
+      setHidden(n.book.id, true);
+    });
     return () => near.forEach((n) => setHidden(n.book.id, false));
-  }, [near, setHidden]);
+  }, [near, setHidden, shownIds]);
 
   const register = useCallback((id: string, book: StackBook, mesh: Mesh | null) => {
     if (!mesh) return;
@@ -206,7 +215,7 @@ export function DetailedBooks() {
           ref={(m) => register(book.id, book, m)}
           geometry={geometry}
           material={[edge, edge, tex.cover, tex.back, tex.spine, edge]}
-          userData={{ bookId: book.id }}
+          userData={{ bookId: book.id, tex }}
           visible={false}
           castShadow
           receiveShadow

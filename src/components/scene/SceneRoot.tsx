@@ -3,7 +3,7 @@
 import { OrbitControls } from '@react-three/drei';
 import { Canvas, useThree } from '@react-three/fiber';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Raycaster, Vector2, Vector3 } from 'three';
+import { Frustum, Matrix4, Raycaster, Vector2, Vector3, type Material, type Mesh, type MeshStandardMaterial } from 'three';
 import { useUI } from '@/lib/client/store';
 import { todayLocal } from '@/lib/domain/dates';
 import { formatHeight } from '@/lib/domain/format';
@@ -66,6 +66,25 @@ function TestHooks() {
         if (!s) return;
         const target = new Vector3(s.x, Math.max(s.height - 0.2, 0.2), 0);
         tweenTo({ target, position: target.clone().addScaledVector(CAMERA_DIR, 0.9) });
+      },
+      detailStatus() {
+        camera.updateMatrixWorld();
+        const frustum = new Frustum().setFromProjectionMatrix(new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+        const detailed = (scene.getObjectByName('detailed-books')?.children ?? []) as Mesh[];
+        const ids = new Set(detailed.map((m) => m.userData.bookId as string));
+        const p = new Vector3();
+        let onScreen = 0;
+        let onScreenInstanced = 0;
+        for (const [id, at] of layout.placements) {
+          if (!frustum.containsPoint(p.set(at.x, at.y, at.z))) continue;
+          onScreen++;
+          if (!ids.has(id)) onScreenInstanced++;
+        }
+        const untextured = detailed.filter((m) => {
+          const spine = (m.material as Material[])[4] as MeshStandardMaterial | undefined;
+          return m.visible && (!spine?.map || (m.userData.tex as { disposed: boolean } | undefined)?.disposed !== false);
+        }).length;
+        return { detailed: detailed.length, onScreen, onScreenInstanced, untextured };
       },
     });
   }, [camera, gl, scene, meshRef, books, layout, tweenTo]);

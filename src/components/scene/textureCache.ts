@@ -1,7 +1,10 @@
-/** LRU keyed by book id; evicted (and cleared) values are disposed. */
+/** LRU keyed by book id; evicted (and cleared) values are disposed. Entries `inUse` are never evicted. */
 export class TextureCache<V extends { dispose(): void }> {
   private entries = new Map<string, V>();
-  constructor(readonly cap: number) {}
+  constructor(
+    readonly cap: number,
+    private readonly inUse: (id: string) => boolean = () => false,
+  ) {}
 
   get size(): number {
     return this.entries.size;
@@ -22,6 +25,7 @@ export class TextureCache<V extends { dispose(): void }> {
     this.entries.set(id, v);
     for (const [key, old] of this.entries) {
       if (this.entries.size <= this.cap) break;
+      if (key === id || this.inUse(key)) continue;
       this.entries.delete(key);
       old.dispose();
     }

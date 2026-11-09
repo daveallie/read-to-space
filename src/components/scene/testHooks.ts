@@ -4,6 +4,8 @@ export interface RtsHooks {
   /** Close-up of the top of a stack (negative index counts from the end). */
   flyToStack?(index: number): void;
   cameraAltitude?: number;
+  /** Books in view drawn without a texture, and visible detailed meshes lacking a live spine map. */
+  detailStatus?(): { detailed: number; onScreen: number; onScreenInstanced: number; untextured: number };
 }
 
 declare global {
