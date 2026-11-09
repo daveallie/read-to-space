@@ -110,7 +110,7 @@ function wrap(g: CanvasRenderingContext2D, text: string, maxW: number, maxLines:
   return lines;
 }
 
-function typographicCover(book: StackBook): HTMLCanvasElement {
+export function typographicCover(book: StackBook): HTMLCanvasElement {
   const c = document.createElement('canvas');
   c.width = 256;
   c.height = 384;

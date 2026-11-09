@@ -1,0 +1,153 @@
+'use client';
+
+import { useFrame, useThree } from '@react-three/fiber';
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { BoxGeometry, Group, Mesh, MeshStandardMaterial, Quaternion, Vector3, type Camera } from 'three';
+import { useUI } from '@/lib/client/store';
+import type { StackBook } from '@/lib/domain/types';
+import { easeInOutCubic } from './animation';
+import { createTextures, paintCover, type BookTextures } from './DetailedBooks';
+import { useBooks } from './InstancedBooks';
+import { exposeTestHooks } from './testHooks';
+import { SPINE_WIDTH } from './textures';
+
+const POP_MS = 650;
+const FRONT_DIST = 0.62;
+const RIGHT_OFFSET = -0.12;
+const SWAY_RAD = 0.25;
+// The approved prototype's gentle sway: sin(t / 900 ms).
+const SWAY_MS = 900;
+
+const X = new Vector3(1, 0, 0);
+const Y = new Vector3(0, 1, 0);
+// Camera-relative: cover (+y) faces the camera, long axis (x) vertical with the cover's top up.
+const FACE_CAMERA = new Quaternion()
+  .setFromAxisAngle(new Vector3(0, 0, 1), -Math.PI / 2)
+  .multiply(new Quaternion().setFromAxisAngle(X, Math.PI / 2));
+
+interface Pose {
+  p: Vector3;
+  q: Quaternion;
+}
+
+interface Popped {
+  id: string;
+  mesh: Mesh;
+  tex: BookTextures;
+  from: Pose;
+  to: Pose;
+  t0: number;
+  closing: boolean;
+}
+
+interface Controls {
+  enabled: boolean;
+}
+
+function frontPose(camera: Camera): Pose {
+  const fwd = camera.getWorldDirection(new Vector3());
+  const right = new Vector3().crossVectors(fwd, camera.up).normalize();
+  const up = new Vector3().crossVectors(right, fwd).normalize();
+  return {
+    p: camera.position.clone().addScaledVector(fwd, FRONT_DIST).addScaledVector(right, RIGHT_OFFSET).addScaledVector(up, 0.01),
+    q: camera.quaternion.clone().multiply(FACE_CAMERA),
+  };
+}
+
+const restingPose = (pose: { x: number; y: number; z: number; rotY: number }): Pose => ({
+  p: new Vector3(pose.x, pose.y, pose.z),
+  q: new Quaternion().setFromAxisAngle(Y, pose.rotY),
+});
+
+/** Flies the popped book (useUI().poppedId) out in front of the camera, sways it, and puts it back. */
+export function PoppedBook() {
+  const { books, bookIndex, displayPoseOf, targetFor, setPoppedOut, colourOf } = useBooks();
+  const camera = useThree((s) => s.camera);
+  const get = useThree((s) => s.get);
+  const anisotropy = useThree((s) => s.gl.capabilities.getMaxAnisotropy());
+  const group = useRef<Group>(null);
+  const popped = useRef<Popped | null>(null);
+  const geometry = useMemo(() => new BoxGeometry(1, 1, 1), []);
+  const edge = useMemo(() => new MeshStandardMaterial({ color: '#f1e8d4', roughness: 0.95 }), []);
+
+  const enableControls = (on: boolean) => {
+    const controls = get().controls as unknown as Controls | null;
+    if (controls) controls.enabled = on;
+  };
+
+  const finish = () => {
+    const s = popped.current;
+    if (!s) return;
+    group.current?.remove(s.mesh);
+    s.tex.dispose();
+    popped.current = null;
+    setPoppedOut(null);
+    enableControls(true);
+  };
+  const finishRef = useRef(finish);
+  useLayoutEffect(() => {
+    finishRef.current = finish;
+  });
+
+  useEffect(() => exposeTestHooks({ popBook: (id) => useUI.getState().pop(id) }), []);
+
+  useEffect(
+    () => () => {
+      finishRef.current();
+      geometry.dispose();
+      edge.dispose();
+    },
+    [geometry, edge],
+  );
+
+  const open = (book: StackBook, now: number) => {
+    const to = frontPose(camera);
+    const pose = displayPoseOf(book.id);
+    const from = pose ? restingPose(pose) : { p: to.p.clone(), q: to.q.clone() };
+    const tex = createTextures(book, colourOf(book.id), anisotropy, SPINE_WIDTH);
+    void paintCover(tex, book);
+    const mesh = new Mesh(geometry, [edge, edge, tex.cover, tex.back, tex.spine, edge]);
+    mesh.scale.set(book.dims.length, book.dims.thickness, book.dims.width);
+    mesh.position.copy(from.p);
+    mesh.quaternion.copy(from.q);
+    mesh.raycast = () => {};
+    group.current?.add(mesh);
+    popped.current = { id: book.id, mesh, tex, from, to, t0: now, closing: false };
+    setPoppedOut(book.id);
+    enableControls(false);
+  };
+
+  const close = (s: Popped, now: number) => {
+    const target = targetFor(s.id);
+    s.to = { p: s.mesh.position.clone(), q: s.mesh.quaternion.clone() };
+    if (target) s.from = restingPose(target);
+    s.t0 = now;
+    s.closing = true;
+  };
+
+  useFrame(() => {
+    const now = performance.now();
+    const want = useUI.getState().poppedId;
+    let s = popped.current;
+    if (!s && want) {
+      const i = bookIndex.get(want);
+      if (i === undefined) return;
+      open(books[i], now);
+      s = popped.current;
+    } else if (s && !s.closing && want !== s.id) {
+      close(s, now);
+    }
+    if (!s) return;
+
+    const elapsed = now - s.t0;
+    const e = easeInOutCubic(Math.min(1, elapsed / POP_MS));
+    const [a, b] = s.closing ? [s.to, s.from] : [s.from, s.to];
+    s.mesh.position.lerpVectors(a.p, b.p, e);
+    s.mesh.quaternion.slerpQuaternions(a.q, b.q, e);
+    if (elapsed < POP_MS) return;
+    if (s.closing) finish();
+    else s.mesh.quaternion.copy(s.to.q).multiply(new Quaternion().setFromAxisAngle(X, SWAY_RAD * Math.sin((elapsed - POP_MS) / SWAY_MS)));
+  });
+
+  return <group ref={group} name="popped-book" />;
+}

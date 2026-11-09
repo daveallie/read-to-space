@@ -4,6 +4,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { BoxGeometry, CanvasTexture, Mesh, MeshStandardMaterial, SRGBColorSpace, type Intersection, type Raycaster } from 'three';
 import type { StackBook } from '@/lib/domain/types';
+import { bookPointerHandlers } from './bookPointer';
 import { useBooks } from './InstancedBooks';
 import { pickNear, viewTest, type NearCandidate } from './nearSet';
 import { TextureCache } from './textureCache';
@@ -12,7 +13,7 @@ import { averageColour, COVER_H, COVER_W, drawCover, drawSpine, loadCover, SPINE
 const PICK_MS = 200;
 const NEW_PER_PICK = 20;
 
-interface BookTextures {
+export interface BookTextures {
   spineCanvas: HTMLCanvasElement;
   spine: MeshStandardMaterial;
   cover: MeshStandardMaterial;
@@ -41,7 +42,7 @@ function texture(c: HTMLCanvasElement, anisotropy: number): CanvasTexture {
   return t;
 }
 
-function createTextures(book: StackBook, colour: string, anisotropy: number, spineWidth: number): BookTextures {
+export function createTextures(book: StackBook, colour: string, anisotropy: number, spineWidth: number): BookTextures {
   const spineCanvas = canvas(spineWidth, spineHeight(book, spineWidth));
   drawSpine(spineCanvas, book, colour);
   const coverCanvas = canvas(COVER_W, COVER_H);
@@ -62,6 +63,16 @@ function createTextures(book: StackBook, colour: string, anisotropy: number, spi
   };
 }
 
+/** Loads the book's cover onto its cover texture; resolves the image once drawn, else null. */
+export async function paintCover(t: BookTextures, book: StackBook): Promise<HTMLImageElement | null> {
+  const img = await loadCover(book.coverUrl);
+  if (!img || t.disposed) return null;
+  const coverCanvas = t.cover.map?.image as HTMLCanvasElement | undefined;
+  if (coverCanvas) drawCover(coverCanvas, book, img);
+  if (t.cover.map) t.cover.map.needsUpdate = true;
+  return img;
+}
+
 function repaintSpine(book: StackBook, t: BookTextures, colour: string): void {
   if (t.disposed || t.colour === colour) return;
   t.colour = colour;
@@ -79,7 +90,7 @@ function visibleRaycast(this: Mesh, raycaster: Raycaster, out: Intersection[]): 
 
 /** Textured spine/cover meshes for the books nearest the camera; their instanced copies are hidden. */
 export function DetailedBooks() {
-  const { books, bookIndex, layout, poseOf, setHidden, colourOf, setCoverColour } = useBooks();
+  const { books, bookIndex, layout, displayPoseOf, setHidden, colourOf, setCoverColour } = useBooks();
   const camera = useThree((s) => s.camera);
   const anisotropy = useThree((s) => s.gl.capabilities.getMaxAnisotropy());
   const geometry = useMemo(() => new BoxGeometry(1, 1, 1), []);
@@ -116,11 +127,8 @@ export function DetailedBooks() {
     (book: StackBook): BookTextures => {
       const t = createTextures(book, latest.current.colourOf(book.id), anisotropy, lod.spineWidth);
       cache.set(book.id, t);
-      loadCover(book.coverUrl).then((img) => {
-        if (!img || t.disposed) return;
-        const coverCanvas = t.cover.map?.image as HTMLCanvasElement | undefined;
-        if (coverCanvas) drawCover(coverCanvas, book, img);
-        if (t.cover.map) t.cover.map.needsUpdate = true;
+      paintCover(t, book).then((img) => {
+        if (!img) return;
         let avg: string;
         try {
           avg = averageColour(img);
@@ -180,7 +188,7 @@ export function DetailedBooks() {
     }
 
     for (const [id, { mesh, book }] of meshes.current) {
-      const pose = poseOf(id);
+      const pose = displayPoseOf(id);
       mesh.visible = pose !== null;
       if (!pose) continue;
       mesh.position.set(pose.x, pose.y, pose.z);
@@ -207,6 +215,8 @@ export function DetailedBooks() {
     };
   }, []);
 
+  const pointer = useMemo(() => bookPointerHandlers((e) => (e.object.userData.bookId as string | undefined) ?? null), []);
+
   return (
     <group name="detailed-books">
       {near.map(({ book, tex }) => (
@@ -219,6 +229,7 @@ export function DetailedBooks() {
           visible={false}
           castShadow
           receiveShadow
+          {...pointer}
         />
       ))}
     </group>

@@ -1,0 +1,16 @@
+.tip { position:absolute; left:0; top:0; pointer-events:none; display:flex; gap:8px; background:rgba(10,14,40,.92); color:#e8ecff; border:1px solid #2c3770; border-radius:8px; padding:8px; max-width:280px; font:12px/1.35 system-ui,-apple-system,sans-serif; z-index:5; }
+.tip img { width:52px; height:78px; object-fit:cover; border-radius:3px; flex:none; }
+.tip b { display:block; font-size:13px; margin-bottom:2px; }
+.muted { color:#98a2d4; }
+
+.card { position:absolute; right:16px; top:50%; transform:translateY(-50%); width:290px; max-height:calc(100% - 32px); overflow:auto; box-sizing:border-box; background:rgba(18,26,61,.96); color:#e8ecff; border:1px solid #2c3770; border-radius:12px; padding:16px; z-index:6; font:13px/1.4 system-ui,-apple-system,sans-serif; animation:fadein .35s ease .35s both; }
+@keyframes fadein { from { opacity:0; transform:translateY(-46%); } }
+.card h2 { margin:0 24px 2px 0; font-size:19px; }
+.close { position:absolute; right:10px; top:8px; background:none; border:0; color:#98a2d4; font-size:20px; cursor:pointer; }
+.chips { display:flex; flex-wrap:wrap; gap:6px; margin:10px 0; }
+.chip { font-size:11px; padding:3px 8px; border-radius:10px; background:#2c3770; }
+.card dl { display:grid; grid-template-columns:auto 1fr; gap:4px 12px; margin:10px 0; }
+.card dt { color:#98a2d4; }
+.card dd { margin:0; }
+.card p { margin:0 0 14px; }
+.hc { display:block; text-align:center; padding:9px; border-radius:8px; background:#7c8cff; color:#fff; text-decoration:none; font-weight:600; }

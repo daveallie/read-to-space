@@ -14,10 +14,12 @@ import {
   type Intersection,
   type Raycaster,
 } from 'three';
+import { useUI } from '@/lib/client/store';
 import { seriesColours, type ColourMode } from '@/lib/domain/colour';
 import type { Placement } from '@/lib/domain/stacks';
 import type { StackBook } from '@/lib/domain/types';
 import { poseAt, StackMotion } from './animation';
+import { bookPointerHandlers } from './bookPointer';
 import { paletteColour } from './colours';
 import type { SceneLayout } from './layout';
 
@@ -31,6 +33,10 @@ export interface BooksContextValue {
   /** Current, possibly mid-animation, pose; null when the book isn't in the view. */
   poseOf(id: string): Readonly<Placement> | null;
   setHidden(id: string, hidden: boolean): void;
+  /** Pose as drawn: includes the hover slide-out; null when not in view or popped out. */
+  displayPoseOf(id: string): Readonly<Placement> | null;
+  /** Hides the popped-out book's resting copy (instanced and detailed) until it is put back. */
+  setPoppedOut(id: string | null): void;
   /** Palette colour for the current mode; in cover mode, the loaded cover's average colour once known. */
   colourOf(id: string): string;
   /** Records a loaded cover's average colour so far (instanced) copies of that book match near ones. */
@@ -69,6 +75,9 @@ function bookMaterial(): MeshStandardMaterial {
   return m;
 }
 
+const HOVER_SLIDE = 0.045;
+const PULL_EASE = 0.2;
+
 const copy = (p: Placement | undefined): Readonly<Placement> | null => (p ? { ...p } : null);
 
 const ZERO = new Matrix4().makeScale(0, 0, 0);
@@ -94,6 +103,8 @@ export function InstancedBooks({ books, layout, colourMode, onSettled, children 
   const [motion] = useState(() => new StackMotion());
   const { poses, tweens } = motion;
   const hidden = useRef(new Set<string>());
+  const poppedOut = useRef<string | null>(null);
+  const pulls = useRef(new Map<string, number>());
   const settled = useRef(false);
 
   const bookIndex = useMemo(() => new Map(books.map((b, i) => [b.id, i])), [books]);
@@ -104,7 +115,10 @@ export function InstancedBooks({ books, layout, colourMode, onSettled, children 
     [colourMode, series],
   );
 
-  const shown = useCallback((id: string) => layout.placements.has(id) && !hidden.current.has(id), [layout]);
+  const shown = useCallback(
+    (id: string) => layout.placements.has(id) && !hidden.current.has(id) && poppedOut.current !== id,
+    [layout],
+  );
 
   const writeMatrix = useCallback(
     (mesh: InstancedMesh, i: number) => {
@@ -115,7 +129,7 @@ export function InstancedBooks({ books, layout, colourMode, onSettled, children 
         return;
       }
       _q.setFromAxisAngle(UP, pose.rotY);
-      _m.compose(_p.set(pose.x, pose.y, pose.z), _q, _s.set(b.dims.length, b.dims.thickness, b.dims.width));
+      _m.compose(_p.set(pose.x, pose.y, pose.z + (pulls.current.get(b.id) ?? 0) * HOVER_SLIDE), _q, _s.set(b.dims.length, b.dims.thickness, b.dims.width));
       mesh.setMatrixAt(i, _m);
     },
     [books, poses, shown],
@@ -155,6 +169,20 @@ export function InstancedBooks({ books, layout, colourMode, onSettled, children 
 
   useFrame(() => {
     const mesh = meshRef.current;
+    const { hoveredId, poppedId } = useUI.getState();
+    const pulled = poppedId ? null : hoveredId;
+    if (pulled && !pulls.current.has(pulled)) pulls.current.set(pulled, 0);
+    for (const [id, p] of pulls.current) {
+      const target = id === pulled ? 1 : 0;
+      const next = Math.abs(target - p) < 0.001 ? target : p + (target - p) * PULL_EASE;
+      if (next === 0) pulls.current.delete(id);
+      else pulls.current.set(id, next);
+      const i = bookIndex.get(id);
+      if (mesh && i !== undefined && next !== p) {
+        writeMatrix(mesh, i);
+        touched(mesh);
+      }
+    }
     if (tweens.size === 0) {
       if (!settled.current) {
         settled.current = true;
@@ -174,6 +202,11 @@ export function InstancedBooks({ books, layout, colourMode, onSettled, children 
     if (mesh) touched(mesh);
   });
 
+  const pointer = useMemo(
+    () => bookPointerHandlers((e) => (e.instanceId === undefined ? null : (books[e.instanceId]?.id ?? null))),
+    [books],
+  );
+
   const value = useMemo<BooksContextValue>(
     () => ({
       books,
@@ -182,6 +215,21 @@ export function InstancedBooks({ books, layout, colourMode, onSettled, children 
       meshRef,
       targetFor: (id) => copy(layout.placements.get(id)),
       poseOf: (id) => (layout.placements.has(id) ? copy(poses.get(id)) : null),
+      displayPoseOf(id) {
+        const pose = layout.placements.has(id) && poppedOut.current !== id ? poses.get(id) : undefined;
+        return pose ? { ...pose, z: pose.z + (pulls.current.get(id) ?? 0) * HOVER_SLIDE } : null;
+      },
+      setPoppedOut(id) {
+        const prev = poppedOut.current;
+        poppedOut.current = id;
+        const mesh = meshRef.current;
+        if (!mesh) return;
+        for (const x of [prev, id]) {
+          const i = x === null ? undefined : bookIndex.get(x);
+          if (i !== undefined) writeMatrix(mesh, i);
+        }
+        touched(mesh);
+      },
       setHidden(id, h) {
         if (h) hidden.current.add(id);
         else hidden.current.delete(id);
@@ -219,6 +267,7 @@ export function InstancedBooks({ books, layout, colourMode, onSettled, children 
           castShadow
           receiveShadow
           frustumCulled={false}
+          {...pointer}
         />
       )}
       {children}

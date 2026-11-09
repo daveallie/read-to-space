@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { formatDelta, formatHeight } from '@/lib/domain/format';
+import { formatDelta, formatFinish, formatHeight, formatThickness } from '@/lib/domain/format';
 
 test('formatHeight', () => {
   expect(formatHeight(0.85)).toBe('85 cm');
@@ -12,4 +12,15 @@ test('formatHeight', () => {
 test('formatDelta', () => {
   expect(formatDelta(0.13)).toBe('+13 cm');
   expect(formatDelta(-0.04)).toBe('−4 cm');
+});
+
+test('formatFinish by precision', () => {
+  expect(formatFinish({ year: 2025, month: 11, day: 9, precision: 'day' })).toBe('9 Nov 2025');
+  expect(formatFinish({ year: 2025, month: 11, day: null, precision: 'month' })).toBe('Nov 2025');
+  expect(formatFinish({ year: 2025, month: null, day: null, precision: 'year' })).toBe('2025');
+  expect(formatFinish({ year: null, month: null, day: null, precision: 'none' })).toBe('Date unknown');
+});
+
+test('formatThickness', () => {
+  expect(formatThickness(0.0172)).toBe('17.2 mm');
 });

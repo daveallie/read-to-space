@@ -6,6 +6,7 @@ export interface RtsHooks {
   cameraAltitude?: number;
   /** Books in view drawn without a texture, and visible detailed meshes lacking a live spine map. */
   detailStatus?(): { detailed: number; onScreen: number; onScreenInstanced: number; untextured: number };
+  popBook?(id: string): void;
 }
 
 declare global {

@@ -17,6 +17,7 @@ import { InstancedBooks, useBooks } from './InstancedBooks';
 import { Landmarks } from './Landmarks';
 import { PERSON_OFFSET, sceneLayout, type SceneLayout } from './layout';
 import { Person } from './Person';
+import { PoppedBook } from './PoppedBook';
 import { SameDateMarkers } from './SameDateMarkers';
 import { LabelLayer, LabelProjector, type SceneLabel } from './SceneLabels';
 import { StackPin, StackPinProjector } from './StackPin';
@@ -118,6 +119,7 @@ export function SceneRoot({ library }: { library: Library }) {
         dpr={[1, 2]}
         gl={{ antialias: true, logarithmicDepthBuffer: true }}
         camera={{ fov: FOV, near: 0.01, far: 500000, position: initial.position.toArray() }}
+        onPointerMissed={() => useUI.getState().pop(null)}
       >
         <Atmosphere layout={layout} />
         <Person x={layout.minX - PERSON_OFFSET} />
@@ -126,6 +128,7 @@ export function SceneRoot({ library }: { library: Library }) {
         <InstancedBooks books={library.books} layout={layout} colourMode={colourMode} onSettled={onSettled}>
           <TestHooks />
           <DetailedBooks />
+          <PoppedBook />
         </InstancedBooks>
         <LabelProjector labels={labels} registry={labelRegistry} />
         <StackPinProjector layout={layout} pin={pin} labels={labelsWrap} />
