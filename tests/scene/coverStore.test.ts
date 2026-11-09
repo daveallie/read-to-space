@@ -79,6 +79,35 @@ test('failures resolve null and are not retried', async () => {
   expect(store.status().failed).toBe(1);
 });
 
+test('evicted: a cover that decoded before but lost its bitmap, until a reload fails', async () => {
+  const store = new CoverStore(1);
+  expect(store.evicted(url(1))).toBe(false);
+  void store.load(url(1));
+  await releaseAll();
+  expect(store.evicted(url(1))).toBe(false);
+  void store.load(url(2));
+  await releaseAll();
+  expect(store.evicted(url(1))).toBe(true);
+  expect(store.evicted(url(2))).toBe(false);
+  vi.stubGlobal('fetch', async () => ({ ok: false }));
+  expect(await store.load(url(1))).toBeNull();
+  expect(store.evicted(url(1))).toBe(false);
+});
+
+test('trim closes bitmaps unused for 60 s', async () => {
+  let now = 0;
+  const store = new CoverStore(10, () => now);
+  for (const n of [1, 2]) void store.load(url(n));
+  await releaseAll();
+  now = 30_000;
+  store.get(url(2));
+  now = 60_001;
+  store.trim();
+  expect(closed).toEqual([url(1)]);
+  expect(store.get(url(1))).toBeNull();
+  expect(store.get(url(2))).not.toBeNull();
+});
+
 test('clear closes bitmaps and resolves pending loads with null', async () => {
   const store = new CoverStore(5);
   void store.load(url(1));

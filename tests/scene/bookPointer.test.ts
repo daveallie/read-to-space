@@ -76,6 +76,36 @@ describe('book click', () => {
     expect(useUI.getState().poppedId).toBeNull();
   });
 
+  it('leaves no window listeners behind after presses', () => {
+    class CountingWindow extends EventTarget {
+      live = new Set<object>();
+      addEventListener(type: string, fn: EventListener, opts?: AddEventListenerOptions | boolean) {
+        const entry = {};
+        this.live.add(entry);
+        const o = typeof opts === 'object' ? opts : {};
+        o.signal?.addEventListener('abort', () => this.live.delete(entry));
+        super.addEventListener(
+          type,
+          (e) => {
+            if (o.once) this.live.delete(entry);
+            fn(e);
+          },
+          opts,
+        );
+      }
+    }
+    const win = new CountingWindow();
+    vi.stubGlobal('window', win);
+    const h = bookPointerHandlers();
+    const hit = { object: detailed('x'), distance: 1 };
+    for (let i = 0; i < 5; i++) {
+      h.onPointerDown(event(hit, [hit]));
+      h.onPointerDown(event(hit, [hit]));
+      win.dispatchEvent(new Event('pointerup'));
+    }
+    expect(win.live.size).toBe(0);
+  });
+
   it('ignores right and middle buttons and second touches', () => {
     const h = bookPointerHandlers();
     const hit = { object: detailed('x'), distance: 1 };

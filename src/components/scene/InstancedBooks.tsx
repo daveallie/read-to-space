@@ -119,8 +119,8 @@ export function InstancedBooks({ books, layout, colourMode, onSettled, children 
   const gl = useThree((s) => s.gl);
   const camera = useThree((s) => s.camera);
   const [coarse] = useState(() => window.matchMedia('(pointer: coarse)').matches);
-  // Room for every detailed book's cover (twice the near count, as their texture cache) plus the atlas's in-flight ones.
-  const [covers] = useState(() => new CoverStore(coarse ? 160 : 360));
+  // Bitmaps are only needed while a texture is drawn; an evicted one reloads from the HTTP cache.
+  const [covers] = useState(() => new CoverStore(coarse ? 60 : 120));
   const atlasRef = useRef<BookAtlas | null>(null);
   const lastRank = useRef(-Infinity);
   const [motion] = useState(() => new StackMotion());
@@ -258,6 +258,11 @@ export function InstancedBooks({ books, layout, colourMode, onSettled, children 
 
   // Clearing (not discarding) lets StrictMode's remount keep using the store.
   useEffect(() => () => covers.clear(), [covers]);
+
+  useEffect(() => {
+    const timer = setInterval(() => covers.trim(), 15_000);
+    return () => clearInterval(timer);
+  }, [covers]);
 
   useEffect(() => {
     lastRank.current = -Infinity;

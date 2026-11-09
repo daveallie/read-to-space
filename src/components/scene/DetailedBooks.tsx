@@ -275,6 +275,14 @@ export function DetailedBooks() {
       const id = createQueue.current.shift()!;
       const i = bookIndex.get(id);
       if (i === undefined || cache.get(id)) continue;
+      const url = books[i].coverUrl;
+      // Its atlas cell already shows the real cover: stay instanced until the bitmap is back rather than flash a generated one.
+      if (url && covers.evicted(url)) {
+        void covers.load(url, true).then((c) => {
+          if (c) lastPick.current = -Infinity;
+        });
+        continue;
+      }
       createFor(books[i], i);
       created++;
     }

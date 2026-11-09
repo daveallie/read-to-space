@@ -13,6 +13,7 @@ export function bookIdAt(hit: { object: Object3D; instanceId?: number }): string
 
 // Module-level: a press can start on a book's instance and end on its detailed mesh.
 let press: { pointerId: number; x: number; y: number } | null = null;
+let pressListeners: AbortController | null = null;
 
 /** Pointer handlers shared by instanced and detailed books; a press and release pops the nearest book under the pointer. */
 export function bookPointerHandlers() {
@@ -24,13 +25,16 @@ export function bookPointerHandlers() {
       const p = { pointerId: e.pointerId, x: offsetX, y: offsetY };
       press = p;
       // A release off the books never reaches onPointerUp; window sees it after R3F has handled it.
+      pressListeners?.abort();
+      if (typeof window === 'undefined') return;
+      const listeners = new AbortController();
+      pressListeners = listeners;
       const clear = () => {
         if (press === p) press = null;
+        listeners.abort();
       };
-      if (typeof window !== 'undefined') {
-        window.addEventListener('pointerup', clear, { once: true });
-        window.addEventListener('pointercancel', clear, { once: true });
-      }
+      window.addEventListener('pointerup', clear, { signal: listeners.signal });
+      window.addEventListener('pointercancel', clear, { signal: listeners.signal });
     },
     onPointerUp(e: ThreeEvent<PointerEvent>) {
       const p = press;
