@@ -2,6 +2,8 @@ import { expect, test } from '@playwright/test';
 import { cameraSettled } from './camera';
 
 test('books in view near a stack are all textured after orbiting and settling', async ({ page }) => {
+  // Detailed textures are built a few per frame within a time budget, which is slow on software GL.
+  test.setTimeout(150_000);
   await page.goto('/demo');
   await page.waitForFunction(() => window.__rts?.ready === true, undefined, { timeout: 30_000 });
 
@@ -28,7 +30,7 @@ test('books in view near a stack are all textured after orbiting and settling', 
         const s = await page.evaluate(() => window.__rts!.detailStatus!());
         return s.untextured === 0 && s.onScreenInstanced <= Math.max(0, s.onScreen - POOL);
       },
-      { timeout: 8_000 },
+      { timeout: 90_000 },
     )
     .toBe(true);
   const status = await page.evaluate(() => window.__rts!.detailStatus!());

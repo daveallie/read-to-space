@@ -1,4 +1,3 @@
-import { coverSrc } from '@/lib/hardcover/coverHosts';
 import type { StackBook } from '@/lib/domain/types';
 import { paletteColour } from './colours';
 
@@ -190,18 +189,6 @@ export function drawCover(canvas: HTMLCanvasElement, book: StackBook, image: Can
   g.rotate(-Math.PI / 2);
   g.drawImage(image ?? typographicCover(book), 0, 0, h, w);
   g.restore();
-}
-
-export function loadCover(url: string | null): Promise<HTMLImageElement | null> {
-  const src = coverSrc(url);
-  if (!src) return Promise.resolve(null);
-  return new Promise((resolve) => {
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.onload = () => resolve(img);
-    img.onerror = () => resolve(null);
-    img.src = src;
-  });
 }
 
 export function averageColour(img: CanvasImageSource): string {

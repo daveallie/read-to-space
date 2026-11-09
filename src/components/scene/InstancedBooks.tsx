@@ -22,6 +22,7 @@ import { poseAt, StackMotion } from './animation';
 import { COARSE_ATLAS, DESKTOP_ATLAS, planAtlas } from './atlasLayout';
 import { atlasAttributes, atlasUniforms, BookAtlas, FACE_KIND, patchAtlasShader, sameAtlasContent, type AtlasUniforms } from './bookAtlas';
 import { bookPointerHandlers } from './bookPointer';
+import { CoverStore } from './coverStore';
 import { paletteColour } from './colours';
 import type { SceneLayout } from './layout';
 import { viewTest } from './nearSet';
@@ -47,6 +48,8 @@ export interface BooksContextValue {
   colourOf(id: string): string;
   /** Records a loaded cover's average colour so far (instanced) copies of that book match near ones. */
   setCoverColour(id: string, hex: string): void;
+  /** The one cover loader the atlas, detailed and popped books share. */
+  covers: CoverStore;
 }
 
 export const BooksContext = createContext<BooksContextValue | null>(null);
@@ -115,6 +118,8 @@ export function InstancedBooks({ books, layout, colourMode, onSettled, children 
   const gl = useThree((s) => s.gl);
   const camera = useThree((s) => s.camera);
   const [coarse] = useState(() => window.matchMedia('(pointer: coarse)').matches);
+  // Room for every detailed book's cover (twice the near count, as their texture cache) plus the atlas's in-flight ones.
+  const [covers] = useState(() => new CoverStore(coarse ? 160 : 360));
   const atlasRef = useRef<BookAtlas | null>(null);
   const lastRank = useRef(-Infinity);
   const [motion] = useState(() => new StackMotion());
@@ -231,6 +236,7 @@ export function InstancedBooks({ books, layout, colourMode, onSettled, children 
       books: atlasBooks,
       ...atlasLayout,
       detailSpineWidth: coarse ? SPINE_WIDTH / 2 : SPINE_WIDTH,
+      covers,
       colourOf: (i) => latestColour.current(latestBooks.current[i]),
       onCoverColour: (i, hex) => latestCoverColour.current(latestBooks.current[i].id, hex),
     });
@@ -247,7 +253,10 @@ export function InstancedBooks({ books, layout, colourMode, onSettled, children 
       uniforms.uSpineAtlas.value = null;
       uniforms.uCoverAtlas.value = null;
     };
-  }, [gl, atlasBooks, atlasLayout, coarse, uniforms]);
+  }, [gl, atlasBooks, atlasLayout, coarse, uniforms, covers]);
+
+  // Clearing (not discarding) lets StrictMode's remount keep using the store.
+  useEffect(() => () => covers.clear(), [covers]);
 
   useEffect(() => {
     lastRank.current = -Infinity;
@@ -358,8 +367,9 @@ export function InstancedBooks({ books, layout, colourMode, onSettled, children 
         return i === undefined ? '#ffffff' : colourFor(books[i]);
       },
       setCoverColour: applyCoverColour,
+      covers,
     }),
-    [books, bookIndex, layout, poses, writeMatrix, colourFor, applyCoverColour],
+    [books, bookIndex, layout, poses, writeMatrix, colourFor, applyCoverColour, covers],
   );
 
   return (

@@ -7,10 +7,10 @@ import { useUI } from '@/lib/client/store';
 import type { StackBook } from '@/lib/domain/types';
 import { easeInOutCubic } from './animation';
 import { onCameraFly } from './cameraRig';
-import { createTextures, paintCover, repaintSpine, type BookTextures } from './DetailedBooks';
+import { applyCover, createTextures, type BookTextures } from './DetailedBooks';
 import { useBooks } from './InstancedBooks';
 import { exposeTestHooks } from './testHooks';
-import { averageColour, SPINE_WIDTH } from './textures';
+import { SPINE_WIDTH } from './textures';
 
 const POP_MS = 650;
 const FRONT_DIST = 0.62;
@@ -69,7 +69,7 @@ const restingPose = (pose: { x: number; y: number; z: number; rotY: number }): P
 
 /** Flies the popped book (useUI().poppedId) out in front of the camera, sways it, and puts it back. */
 export function PoppedBook() {
-  const { books, bookIndex, displayPoseOf, targetFor, setPoppedOut, colourOf, setCoverColour } = useBooks();
+  const { books, bookIndex, displayPoseOf, targetFor, setPoppedOut, colourOf, setCoverColour, covers } = useBooks();
   const camera = useThree((s) => s.camera);
   const get = useThree((s) => s.get);
   const anisotropy = useThree((s) => s.gl.capabilities.getMaxAnisotropy());
@@ -131,17 +131,12 @@ export function PoppedBook() {
     const pose = displayPoseOf(book.id);
     const from = pose ? restingPose(pose) : { p: to.p.clone(), q: to.q.clone() };
     const tex = createTextures(book, colourOf(book.id), anisotropy, SPINE_WIDTH);
-    paintCover(tex, book).then((img) => {
-      if (!img) return;
-      let avg: string;
-      try {
-        avg = averageColour(img);
-      } catch {
-        return; // tainted canvas: keep the palette colour
-      }
-      latest.current.setCoverColour(book.id, avg);
-      repaintSpine(book, tex, latest.current.colourOf(book.id));
-    });
+    const cover = () =>
+      applyCover(tex, book, covers, (hex) => {
+        latest.current.setCoverColour(book.id, hex);
+        return latest.current.colourOf(book.id);
+      });
+    if (!cover() && book.coverUrl) void covers.load(book.coverUrl, true).then(() => cover());
     const mesh = new Mesh(geometry, [tex.ends[0], tex.ends[1], tex.cover, tex.back, tex.spine, tex.ends[2]]);
     mesh.scale.set(book.dims.length, book.dims.thickness, book.dims.width);
     mesh.position.copy(from.p);

@@ -2,16 +2,20 @@
 
 import { useFrame, useThree } from '@react-three/fiber';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { BoxGeometry, CanvasTexture, Mesh, MeshStandardMaterial, SRGBColorSpace, type Intersection, type Raycaster } from 'three';
+import { BoxGeometry, CanvasTexture, Mesh, MeshStandardMaterial, SRGBColorSpace, type Intersection, type Raycaster, type Texture } from 'three';
 import type { StackBook } from '@/lib/domain/types';
 import { bookPointerHandlers } from './bookPointer';
 import { useBooks } from './InstancedBooks';
 import { pickNear, viewTest, type NearCandidate } from './nearSet';
 import { TextureCache } from './textureCache';
-import { averageColour, COVER_H, COVER_W, drawCover, drawEnd, drawSpine, END_H, END_W, loadCover, SPINE_WIDTH, spineCanvasSize } from './textures';
+import type { CoverStore } from './coverStore';
+import { COVER, PaintQueue, SPINE } from './paintQueue';
+import { COVER_H, COVER_W, drawCover, drawEnd, drawSpine, END_H, END_W, SPINE_WIDTH, spineCanvasSize } from './textures';
 
 const PICK_MS = 200;
-const NEW_PER_PICK = 20;
+// After textures are built, re-pick this soon so the new books swap in.
+const REPICK_MS = 50;
+const DETAIL_MS = 4;
 
 export interface BookTextures {
   spineCanvas: HTMLCanvasElement;
@@ -44,12 +48,12 @@ function texture(c: HTMLCanvasElement, anisotropy: number): CanvasTexture {
   return t;
 }
 
-export function createTextures(book: StackBook, colour: string, anisotropy: number, spineWidth: number): BookTextures {
+export function createTextures(book: StackBook, colour: string, anisotropy: number, spineWidth: number, cover: CanvasImageSource | null = null): BookTextures {
   const size = spineCanvasSize(book, spineWidth);
   const spineCanvas = canvas(size.width, size.height);
   drawSpine(spineCanvas, book, colour);
   const coverCanvas = canvas(COVER_W, COVER_H);
-  drawCover(coverCanvas, book, null);
+  drawCover(coverCanvas, book, cover);
   const endMaterial = (spineSide: 'left' | 'right' | 'none') => {
     const c = canvas(END_W, END_H);
     drawEnd(c, book, colour, spineSide);
@@ -75,13 +79,25 @@ export function createTextures(book: StackBook, colour: string, anisotropy: numb
 }
 
 /** Loads the book's cover onto its cover texture; resolves the image once drawn, else null. */
-export async function paintCover(t: BookTextures, book: StackBook): Promise<HTMLImageElement | null> {
-  const img = await loadCover(book.coverUrl);
-  if (!img || t.disposed) return null;
+export function paintCoverImage(t: BookTextures, book: StackBook, image: CanvasImageSource): void {
   const coverCanvas = t.cover.map?.image as HTMLCanvasElement | undefined;
-  if (coverCanvas) drawCover(coverCanvas, book, img);
-  if (t.cover.map) t.cover.map.needsUpdate = true;
-  return img;
+  if (t.disposed || !coverCanvas || !t.cover.map) return;
+  drawCover(coverCanvas, book, image);
+  t.cover.map.needsUpdate = true;
+}
+
+/** Uploads a book's textures now, so the cost lands inside the caller's frame budget rather than at render. */
+export function uploadTextures(t: BookTextures, init: (map: Texture) => void): void {
+  for (const m of [t.spine, t.cover, ...t.ends]) if (m.map) init(m.map);
+}
+
+/** Draws the book's cover from the shared store (loading it if needed), then recolours its spine to match. */
+export function applyCover(t: BookTextures, book: StackBook, covers: CoverStore, onColour: (hex: string) => string): boolean {
+  const loaded = book.coverUrl ? covers.get(book.coverUrl) : null;
+  if (!loaded || t.disposed) return false;
+  paintCoverImage(t, book, loaded.bitmap);
+  repaintSpine(book, t, onColour(loaded.colour));
+  return true;
 }
 
 export function repaintSpine(book: StackBook, t: BookTextures, colour: string): void {
@@ -107,8 +123,9 @@ function visibleRaycast(this: Mesh, raycaster: Raycaster, out: Intersection[]): 
 
 /** Textured spine/cover meshes for the books nearest the camera; their instanced copies are hidden. */
 export function DetailedBooks() {
-  const { books, bookIndex, layout, displayPoseOf, setHidden, colourOf, setCoverColour } = useBooks();
+  const { books, bookIndex, layout, displayPoseOf, setHidden, colourOf, setCoverColour, covers } = useBooks();
   const camera = useThree((s) => s.camera);
+  const gl = useThree((s) => s.gl);
   const anisotropy = useThree((s) => s.gl.capabilities.getMaxAnisotropy());
   const geometry = useMemo(() => new BoxGeometry(1, 1, 1), []);
   const [lod] = useState(() => (coarsePointer() ? { count: 60, spineWidth: 512 } : { count: 150, spineWidth: SPINE_WIDTH }));
@@ -119,6 +136,9 @@ export function DetailedBooks() {
   const lastPick = useRef(-Infinity);
   const pickedKey = useRef('');
   const latest = useRef({ colourOf, setCoverColour });
+  // Cover draws and spine recolours (book index → COVER|SPINE), run within the per-frame budget.
+  const [jobs] = useState(() => new PaintQueue());
+  const createQueue = useRef<string[]>([]);
 
   useLayoutEffect(() => {
     latest.current = { colourOf, setCoverColour };
@@ -127,6 +147,29 @@ export function DetailedBooks() {
   useEffect(() => () => {
     geometry.dispose();
   }, [geometry]);
+
+  // Compile the detailed-book shader off the frame (parallel compile) before the first one is built; a synchronous
+  // compile on first draw stalls a frame for ~200 ms.
+  const scene = useThree((s) => s.scene);
+  const [compiled, setCompiled] = useState(false);
+  const sample = books[0];
+  useEffect(() => {
+    if (compiled || !sample) return;
+    let live = true;
+    const t = createTextures(sample, '#808080', anisotropy, lod.spineWidth);
+    const probe = new Mesh(geometry, [t.ends[0], t.ends[1], t.cover, t.back, t.spine, t.ends[2]]);
+    probe.castShadow = probe.receiveShadow = true;
+    void gl
+      .compileAsync(probe, camera, scene)
+      .catch(() => {})
+      .then(() => {
+        t.dispose();
+        if (live) setCompiled(true);
+      });
+    return () => {
+      live = false;
+    };
+  }, [compiled, sample, anisotropy, lod, geometry, gl, camera, scene]);
 
   // Clearing (not discarding) the cache lets StrictMode's remount re-pick with fresh textures.
   useEffect(
@@ -139,31 +182,57 @@ export function DetailedBooks() {
   );
 
   const createFor = useCallback(
-    (book: StackBook): BookTextures => {
-      const t = createTextures(book, latest.current.colourOf(book.id), anisotropy, lod.spineWidth);
+    (book: StackBook, index: number): BookTextures => {
+      const url = book.coverUrl;
+      const loaded = url ? covers.get(url) : null;
+      if (loaded) latest.current.setCoverColour(book.id, loaded.colour);
+      const t = createTextures(book, latest.current.colourOf(book.id), anisotropy, lod.spineWidth, loaded?.bitmap ?? null);
       cache.set(book.id, t);
-      paintCover(t, book).then((img) => {
-        if (!img) return;
-        let avg: string;
-        try {
-          avg = averageColour(img);
-        } catch {
-          return; // tainted canvas: keep the palette colour
-        }
-        latest.current.setCoverColour(book.id, avg);
-        repaintSpine(book, t, latest.current.colourOf(book.id));
-      });
+      uploadTextures(t, (map) => gl.initTexture(map));
+      if (url && !loaded) {
+        void covers.load(url, true).then((c) => {
+          if (c && !t.disposed) jobs.mark(index, COVER);
+        });
+      }
       return t;
     },
-    [anisotropy, cache, lod],
+    [anisotropy, cache, covers, gl, jobs, lod],
+  );
+
+  const runJob = useCallback(
+    (index: number, mask: number) => {
+      const book = books[index];
+      const t = book ? cache.get(book.id) : undefined;
+      if (!t || t.disposed) return;
+      const { colourOf: colour, setCoverColour: setColour } = latest.current;
+      if (mask & COVER) {
+        const drawn = applyCover(t, book, covers, (hex) => {
+          setColour(book.id, hex);
+          return colour(book.id);
+        });
+        if (!drawn && book.coverUrl) {
+          // Evicted before its turn: load it again (from the HTTP cache).
+          void covers.load(book.coverUrl, true).then((c) => c && jobs.mark(index, COVER));
+        }
+      }
+      if (mask & SPINE) repaintSpine(book, t, colour(book.id));
+      uploadTextures(t, (map) => gl.initTexture(map));
+    },
+    [books, cache, covers, gl, jobs],
   );
 
   useEffect(() => {
+    jobs.clear();
+    createQueue.current = [];
+  }, [books, jobs]);
+
+  // A colour-mode change recolours cached spines a few per frame rather than all at once.
+  useEffect(() => {
     cache.forEach((t, id) => {
       const i = bookIndex.get(id);
-      if (i !== undefined) repaintSpine(books[i], t, colourOf(id));
+      if (i !== undefined && t.colour !== colourOf(id)) jobs.mark(i, SPINE);
     });
-  }, [cache, books, bookIndex, colourOf]);
+  }, [cache, bookIndex, colourOf, jobs]);
 
   useEffect(() => {
     lastPick.current = -Infinity;
@@ -183,24 +252,33 @@ export function DetailedBooks() {
         const d2 = (p.x - cam.x) ** 2 + (p.y - cam.y) ** 2 + (p.z - cam.z) ** 2;
         candidates.push({ id: book.id, d2, onScreen: inView(p, d2) });
       }
-      // Books past the per-tick creation budget stay instanced until a later tick builds their textures.
-      let budget = NEW_PER_PICK;
+      // Picked books without textures stay instanced until the frame budget builds them (nearest first).
       const next: Near[] = [];
+      const missing: string[] = [];
       for (const id of pickNear(candidates, shownIds, lod.count)) {
-        const book = books[bookIndex.get(id)!];
-        let tex = cache.get(id);
-        if (!tex && budget > 0) {
-          budget--;
-          tex = createFor(book);
-        }
-        if (tex) next.push({ book, tex });
+        const tex = cache.get(id);
+        if (tex) next.push({ book: books[bookIndex.get(id)!], tex });
+        else missing.push(id);
       }
+      createQueue.current = missing;
       const key = next.map((n) => n.book.id).sort().join('|');
       if (key !== pickedKey.current) {
         pickedKey.current = key;
         setNear(next);
       }
     }
+
+    const start = performance.now();
+    for (let job = jobs.take(); job; job = performance.now() - start < DETAIL_MS ? jobs.take() : null) runJob(job.index, job.mask);
+    let created = 0;
+    while (compiled && createQueue.current.length > 0 && performance.now() - start < DETAIL_MS) {
+      const id = createQueue.current.shift()!;
+      const i = bookIndex.get(id);
+      if (i === undefined || cache.get(id)) continue;
+      createFor(books[i], i);
+      created++;
+    }
+    if (created > 0) lastPick.current = Math.min(lastPick.current, now - PICK_MS + REPICK_MS);
 
     for (const [id, { mesh, book }] of meshes.current) {
       const pose = displayPoseOf(id);

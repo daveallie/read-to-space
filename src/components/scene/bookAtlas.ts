@@ -13,10 +13,9 @@ import {
 import type { StackBook } from '@/lib/domain/types';
 import { cellRect, type AtlasPlan, type SheetLayout } from './atlasLayout';
 import { COVER, PaintQueue, SPINE } from './paintQueue';
-import { coverSrc } from '@/lib/hardcover/coverHosts';
-import { averageColour, drawCover, drawSpine, spineBand, spineLayoutHeight } from './textures';
+import type { CoverStats, CoverStore } from './coverStore';
+import { drawCover, drawSpine, spineBand, spineLayoutHeight } from './textures';
 
-const MAX_COVER_LOADS = 6;
 const MAX_CELLS_PER_FRAME = 64;
 
 export interface AtlasAttributes {
@@ -221,7 +220,7 @@ export interface AtlasStatus {
   bytes: number;
   /** Time from creation (or the last context restore) until every cell was first painted; null while filling. */
   fillMs: number | null;
-  covers: { requested: number; loaded: number; failed: number; inFlight: number; lastDoneMs: number | null };
+  covers: CoverStats;
   contextResets: number;
 }
 
@@ -232,6 +231,8 @@ export interface BookAtlasOptions {
   attributes: AtlasAttributes;
   /** Width of the detailed spine canvas, so atlas spines lay out their text exactly as the detailed ones do. */
   detailSpineWidth: number;
+  /** Shared with the detailed and popped books, so each cover is fetched and decoded once. */
+  covers: CoverStore;
   colourOf(index: number): string;
   onCoverColour(index: number, hex: string): void;
 }
@@ -252,26 +253,6 @@ export function sameAtlasContent(a: readonly StackBook[], b: readonly StackBook[
   });
 }
 
-interface LoadedCover {
-  bitmap: ImageBitmap;
-  colour: string;
-  /** Cells still to paint from this bitmap; it is closed after the last one. */
-  remaining: number;
-}
-
-/** Fetches and decodes a cover off the main thread, downscaled to the size the atlas draws it at. */
-async function loadCoverBitmap(url: string, width: number, height: number): Promise<ImageBitmap | null> {
-  const src = coverSrc(url);
-  if (!src) return null;
-  try {
-    const res = await fetch(src);
-    if (!res.ok) return null;
-    return await createImageBitmap(await res.blob(), { resizeWidth: width, resizeHeight: height, resizeQuality: 'high' });
-  } catch {
-    return null;
-  }
-}
-
 const _pos = new Vector3();
 
 /** Low-resolution spines and covers for every book, painted progressively into two texture arrays. */
@@ -282,11 +263,8 @@ export class BookAtlas {
   private spineColours: (string | null)[];
   private spineViews: { height: number; band: number }[];
   private byUrl = new Map<string, number[]>();
-  private covers = new Map<string, LoadedCover>();
-  private requested = new Set<string>();
-  private loadQueue: string[] = [];
-  private loading = 0;
-  private coverStats = { loaded: 0, failed: 0, lastDoneMs: null as number | null };
+  /** Cover URLs being loaded for this atlas; their cells repaint when the load lands. */
+  private loadingCovers = new Set<string>();
   private startedAt = performance.now();
   private fillMs: number | null = null;
   private contextResets = 0;
@@ -366,7 +344,7 @@ export class BookAtlas {
       scale: this.o.plan.scale,
       bytes: this.o.plan.bytes,
       fillMs: this.fillMs,
-      covers: { requested: this.requested.size, ...this.coverStats, inFlight: this.loading },
+      covers: this.o.covers.status(),
       contextResets: this.contextResets,
     };
   }
@@ -374,7 +352,6 @@ export class BookAtlas {
   dispose(): void {
     this.disposed = true;
     this.queue.clear();
-    this.dropCovers();
     this.o.attributes.page.array.fill(-1);
     this.o.attributes.page.needsUpdate = true;
     for (const s of [this.spine, this.cover]) {
@@ -385,9 +362,7 @@ export class BookAtlas {
 
   private refill(): void {
     this.generation++;
-    this.dropCovers();
-    this.requested.clear();
-    this.loadQueue = [];
+    this.loadingCovers.clear();
     this.spineColours.fill(null);
     this.queue.clear();
     this.o.books.forEach((_, i) => this.queue.mark(i, SPINE | COVER));
@@ -395,11 +370,6 @@ export class BookAtlas {
     this.o.attributes.page.needsUpdate = true;
     this.startedAt = performance.now();
     this.fillMs = null;
-  }
-
-  private dropCovers(): void {
-    for (const c of this.covers.values()) c.bitmap.close();
-    this.covers.clear();
   }
 
   private paintSpine(i: number): void {
@@ -413,16 +383,11 @@ export class BookAtlas {
   private paintCover(i: number): void {
     const book = this.o.books[i];
     const url = book.coverUrl;
-    const loaded = url ? this.covers.get(url) : undefined;
+    const loaded = url ? this.o.covers.get(url) : null;
     drawCover(this.cover.content, book, loaded?.bitmap ?? null);
     this.upload(this.cover, i, 1);
-    if (loaded && url) {
-      this.o.onCoverColour(i, loaded.colour);
-      if (--loaded.remaining === 0) {
-        loaded.bitmap.close();
-        this.covers.delete(url);
-      }
-    } else if (url) this.requestCover(url);
+    if (loaded) this.o.onCoverColour(i, loaded.colour);
+    else if (url) this.requestCover(url);
   }
 
   private upload(s: Sheet, i: number, component: 0 | 1): void {
@@ -444,45 +409,13 @@ export class BookAtlas {
   }
 
   private requestCover(url: string): void {
-    if (this.requested.has(url)) return;
-    this.requested.add(url);
-    this.loadQueue.push(url);
-    this.pumpCovers();
-  }
-
-  private pumpCovers(): void {
+    if (this.loadingCovers.has(url)) return;
+    this.loadingCovers.add(url);
     const generation = this.generation;
-    // drawCover draws the cover rotated into the content canvas, so it is portrait here.
-    const { width: h, height: w } = this.cover.content;
-    while (this.loading < MAX_COVER_LOADS && this.loadQueue.length > 0) {
-      const url = this.loadQueue.shift()!;
-      this.loading++;
-      void loadCoverBitmap(url, w, h).then((bitmap) => {
-        this.loading--;
-        if (this.disposed || generation !== this.generation) {
-          bitmap?.close();
-          return;
-        }
-        if (bitmap) this.coverLoaded(url, bitmap);
-        else this.coverStats.failed++;
-        this.coverStats.lastDoneMs = performance.now() - this.startedAt;
-        this.pumpCovers();
-      });
-    }
-  }
-
-  private coverLoaded(url: string, bitmap: ImageBitmap): void {
-    let colour: string;
-    try {
-      colour = averageColour(bitmap);
-    } catch {
-      bitmap.close();
-      this.coverStats.failed++;
-      return;
-    }
-    this.coverStats.loaded++;
-    const indices = this.byUrl.get(url) ?? [];
-    this.covers.set(url, { bitmap, colour, remaining: indices.length });
-    for (const i of indices) this.queue.mark(i, COVER);
+    void this.o.covers.load(url).then((loaded) => {
+      if (this.disposed || generation !== this.generation) return;
+      this.loadingCovers.delete(url);
+      if (loaded) for (const i of this.byUrl.get(url) ?? []) this.queue.mark(i, COVER);
+    });
   }
 }
