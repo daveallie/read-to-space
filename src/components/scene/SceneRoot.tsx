@@ -6,14 +6,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Raycaster, Vector2 } from 'three';
 import { useUI } from '@/lib/client/store';
 import { todayLocal } from '@/lib/domain/dates';
+import { formatHeight } from '@/lib/domain/format';
 import type { View } from '@/lib/domain/stacks';
 import type { Library } from '@/lib/domain/types';
 import { CameraRig, FOV, frameStack, useCameraTween } from './cameraRig';
 import { checkpointLabels, CheckpointLines } from './CheckpointLines';
-import { formatMetres } from './formatMetres';
 import { InstancedBooks, useBooks } from './InstancedBooks';
 import { PERSON_OFFSET, sceneLayout, viewFraming, type SceneLayout } from './layout';
 import { Person } from './Person';
+import { SameDateMarkers } from './SameDateMarkers';
 import { LabelLayer, LabelProjector, type SceneLabel } from './SceneLabels';
 import { exposeTestHooks } from './testHooks';
 
@@ -34,7 +35,7 @@ function Ground() {
 function stackLabels(layout: SceneLayout): SceneLabel[] {
   return layout.stacks.flatMap((s): SceneLabel[] => [
     { key: `stack-${s.key}`, kind: 'stack', position: [s.x, 0, 0.32], text: s.label },
-    { key: `height-${s.key}`, kind: 'height', position: [s.x, s.height, 0], text: formatMetres(s.height) },
+    { key: `height-${s.key}`, kind: 'height', position: [s.x, s.height, 0], text: formatHeight(s.height) },
   ]);
 }
 
@@ -114,6 +115,7 @@ export function SceneRoot({ library }: { library: Library }) {
         <Ground />
         <Person x={layout.minX - PERSON_OFFSET} />
         <CheckpointLines layout={layout} />
+        <SameDateMarkers layout={layout} books={library.books} view={view} today={today} />
         <InstancedBooks books={library.books} layout={layout} colourMode={colourMode} onSettled={onSettled}>
           <TestHooks />
         </InstancedBooks>

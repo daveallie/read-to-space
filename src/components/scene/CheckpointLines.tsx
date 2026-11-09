@@ -2,8 +2,8 @@
 
 import { useEffect, useMemo } from 'react';
 import { BufferGeometry, Line, LineDashedMaterial, Vector3 } from 'three';
+import { formatHeight } from '@/lib/domain/format';
 import { CHECKPOINTS, type Checkpoint } from '@/lib/domain/checkpoints';
-import { formatMetres } from './formatMetres';
 import { PERSON_OFFSET, type SceneLayout } from './layout';
 import type { SceneLabel } from './SceneLabels';
 
@@ -26,7 +26,7 @@ export function checkpointLabels(layout: SceneLayout): SceneLabel[] {
     key: `cp-${cp.id}`,
     kind: 'checkpoint',
     position: [x1, cp.height, Z],
-    text: `${cp.icon} ${cp.name} · ${formatMetres(cp.height)}`,
+    text: `${cp.icon} ${cp.name} · ${formatHeight(cp.height)}`,
   }));
 }
 
