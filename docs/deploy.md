@@ -31,7 +31,6 @@ Copy the client ID and secret.
 | `HARDCOVER_CLIENT_SECRET` | From the Hardcover app |
 | `SESSION_SECRET` | `openssl rand -base64 48` (at least 32 characters) |
 | `APP_URL` | Exactly the deployed origin, e.g. `https://<project>.vercel.app`, no trailing slash |
-| `NEXT_PUBLIC_CONTACT_EMAIL` | Address shown in the footer for DMCA/takedown requests. **Required**: Production builds (`VERCEL_ENV=production`) fail without it |
 
 Never set `HARDCOVER_DEV_TOKEN` in Vercel. It is only honoured when `NODE_ENV=development` anyway.
 
@@ -47,7 +46,6 @@ Environment variable changes only apply to new deployments.
 
 - Logout requires the request `Origin` to equal `APP_URL`'s origin, so `APP_URL` must match the deployed domain exactly. If you add a custom domain, update `APP_URL` and the Hardcover redirect URL, then redeploy.
 - Login cannot be tested on Vercel preview URLs: the Hardcover redirect URL is a single fixed domain.
-- `NEXT_PUBLIC_CONTACT_EMAIL` is inlined at build time, so changing it needs a redeploy.
 - Known limitation: the single-flight token refresh (each rotating refresh token is spent once) is per server instance. If two tabs refresh at the same moment and hit different Vercel instances, both spend the same refresh token, Hardcover revokes the chain, and the user has to log in again. This is rare and only costs a re-login.
 
 ## Local development
