@@ -16,6 +16,10 @@ describe('selectPeriod', () => {
     expect(selectPeriod(books, { kind: 'all' }, 2019, today).stats.height).toBeCloseTo(0.36);
   });
 
+  it('Series totals every book, like All time', () => {
+    expect(selectPeriod(books, { kind: 'series' }, 2019, today).stats.height).toBeCloseTo(0.36);
+  });
+
   it('Years uses the picked year, not the tallest stack', () => {
     const p = selectPeriod(books, { kind: 'years' }, 2026, today);
     expect(p.year).toBe(2026);

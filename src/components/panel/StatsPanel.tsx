@@ -7,7 +7,7 @@ import { useVisibleYears } from '@/lib/client/yearSelection';
 import type { LibraryState } from '@/lib/client/useLibrary';
 import { todayLocal } from '@/lib/domain/dates';
 import { formatHeight } from '@/lib/domain/format';
-import { yearOnlyCount } from '@/lib/domain/stacks';
+import { yearOnlyCount, type View } from '@/lib/domain/stacks';
 import type { Library } from '@/lib/domain/types';
 import { canvasAspect, setPendingFly, useCameraTween, yearStackPose } from '../scene/cameraRig';
 import { sceneLayout } from '../scene/layout';
@@ -58,8 +58,9 @@ export function StatsPanel({ library, status, onRefresh }: Props) {
   const { visible } = useVisibleYears(books);
   const setSelectedYears = useUI((st) => st.setSelectedYears);
 
-  const selectTab = (kind: 'all' | 'years' | 'months') => {
+  const selectTab = (kind: View['kind']) => {
     if (kind === 'all') setView({ kind: 'all' });
+    else if (kind === 'series') setView({ kind: 'series' });
     else if (kind === 'years') setView({ kind: 'years' });
     else setView({ kind: 'months', year });
   };
@@ -86,7 +87,8 @@ export function StatsPanel({ library, status, onRefresh }: Props) {
     if (view.kind !== 'years') setView(yearsView);
   };
 
-  const heading = view.kind === 'all' ? 'All time' : String(year);
+  const allTime = view.kind === 'all' || view.kind === 'series';
+  const heading = allTime ? 'All time' : String(year);
   const yearOnly = view.kind === 'months' ? yearOnlyCount(books, year) : 0;
 
   return (
@@ -111,7 +113,7 @@ export function StatsPanel({ library, status, onRefresh }: Props) {
       <YearBars
         years={years}
         visible={visible}
-        selected={view.kind === 'all' ? null : year}
+        selected={allTime ? null : year}
         onSelect={selectYear}
         onChange={setSelectedYears}
       />

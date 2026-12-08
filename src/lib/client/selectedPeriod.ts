@@ -16,11 +16,11 @@ function latestYear(books: StackBook[], fallback: number): number {
   return years.length ? Math.max(...years) : fallback;
 }
 
-/** All time → every book; Years and Months → the selected year (Months always uses its own year, per R16). */
+/** All time and Series → every book; Years and Months → the selected year (Months always uses its own year, per R16). */
 export function selectPeriod(books: StackBook[], view: View, pickedYear: number | null, today: Today): SelectedPeriod {
   const year = view.kind === 'months' ? view.year : (pickedYear ?? latestYear(books, today.year));
   const years = groupsFor(books, { kind: 'years' }, today);
-  const periodBooks = view.kind === 'all' ? books : (years.find((y) => y.key === String(year))?.books ?? []);
+  const periodBooks = view.kind === 'all' || view.kind === 'series' ? books : (years.find((y) => y.key === String(year))?.books ?? []);
   return { year, years, periodBooks, stats: computeStats(periodBooks) };
 }
 

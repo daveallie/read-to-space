@@ -35,6 +35,21 @@ describe('stacks', () => {
     expect(yearOnlyCount([d(2026, 2), d(2026, null)], 2026)).toBe(1);
     expect(groupsFor([], { kind: 'months', year: 2025 }, T)).toHaveLength(12);
   });
+  test('series view: one stack per series in series order, tallest first, standalone last', () => {
+    const s = (name: string, position: number | null, thickness = 0.02) =>
+      makeBook({ series: { name, position }, dims: { thickness, length: 0.2, width: 0.132 } });
+    const lone = makeBook({ dims: { thickness: 0.5, length: 0.2, width: 0.132 } });
+    const a3 = s('A', 3);
+    const a1 = s('A', 1);
+    const aNull = s('A', null);
+    const b1 = s('B', 1, 0.1);
+    const g = groupsFor([lone, a3, aNull, b1, a1], { kind: 'series' }, T);
+    expect(g.map((x) => x.key)).toEqual(['B', 'A', 'Standalone']);
+    expect(g[1].books).toEqual([a1, a3, aNull]);
+    expect(g[1].label).toBe('A');
+    expect(g[2].books).toEqual([lone]);
+    expect(groupsFor([], { kind: 'series' }, T)).toEqual([]);
+  });
   test('group height sums thickness', () => {
     expect(groupsFor([d(2025, 1), d(2025, 2)], { kind: 'all' }, T)[0].height).toBeCloseTo(0.04, 6);
   });

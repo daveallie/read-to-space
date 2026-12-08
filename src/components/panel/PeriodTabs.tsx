@@ -7,6 +7,7 @@ const TABS: { kind: View['kind']; label: string }[] = [
   { kind: 'all', label: 'All time' },
   { kind: 'years', label: 'Years' },
   { kind: 'months', label: 'Months' },
+  { kind: 'series', label: 'Series' },
 ];
 
 export function PeriodTabs({ view, onSelect }: { view: View; onSelect(kind: View['kind']): void }) {

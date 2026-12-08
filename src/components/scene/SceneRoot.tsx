@@ -54,7 +54,7 @@ function ViewFramer({ layout, view }: { layout: SceneLayout; view: View }) {
     ownFly.current = flySeq();
   }, [aspect]); // eslint-disable-line react-hooks/exhaustive-deps -- layout/view changes are framed below
 
-  const stackSig = view.kind === 'years' ? layout.stacks.map((st) => st.key).join() : '';
+  const stackSig = view.kind === 'years' || view.kind === 'series' ? layout.stacks.map((st) => st.key).join() : '';
   const framedSig = useRef(stackSig);
 
   useEffect(() => {
@@ -187,7 +187,7 @@ export function SceneRoot({ library, autoRotate = false, dpr = [1, 2] }: Props) 
       <div ref={labelsWrap}>
         <LabelLayer labels={labels} registry={labelRegistry} />
       </div>
-      <StackPin pinRef={pin} label={view.kind === 'years' ? pinned.label : 'Your stack'} height={layout.maxHeight} onClick={goHome} />
+      <StackPin pinRef={pin} label={view.kind === 'years' || view.kind === 'series' ? pinned.label : 'Your stack'} height={layout.maxHeight} onClick={goHome} />
     </div>
   );
 }

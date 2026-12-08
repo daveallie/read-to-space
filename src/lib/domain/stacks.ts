@@ -2,7 +2,7 @@ import { countsBySameDate, type Today } from './dates';
 import { hashSeed, mulberry32 } from './random';
 import type { StackBook } from './types';
 
-export type View = { kind: 'all' } | { kind: 'years' } | { kind: 'months'; year: number };
+export type View = { kind: 'all' } | { kind: 'years' } | { kind: 'months'; year: number } | { kind: 'series' };
 
 export interface Group { key: string; label: string; books: StackBook[]; height: number }
 
@@ -16,9 +16,27 @@ const heightOf = (books: StackBook[]) => books.reduce((s, b) => s + b.dims.thick
 
 const group = (key: string, label: string, books: StackBook[]): Group => ({ key, label, books, height: heightOf(books) });
 
+export const STANDALONE_KEY = 'Standalone';
+
+/** One stack per series, each in series order, tallest first; standalone books last. */
+function seriesGroups(books: StackBook[]): Group[] {
+  const by = new Map<string, StackBook[]>();
+  for (const b of books) {
+    const key = b.series?.name ?? STANDALONE_KEY;
+    const list = by.get(key);
+    if (list) list.push(b);
+    else by.set(key, [b]);
+  }
+  const pos = (b: StackBook) => b.series?.position ?? Infinity;
+  return [...by]
+    .map(([key, bs]) => group(key, key, key === STANDALONE_KEY ? bs : [...bs].sort((a, b) => pos(a) - pos(b))))
+    .sort((a, b) => Number(a.key === STANDALONE_KEY) - Number(b.key === STANDALONE_KEY) || b.height - a.height || a.key.localeCompare(b.key));
+}
+
 /** `onlyYears` narrows the years view to those years. */
 export function groupsFor(books: StackBook[], view: View, today: Today, onlyYears?: readonly number[]): Group[] {
   if (view.kind === 'all') return [group('all', 'All time', books)];
+  if (view.kind === 'series') return seriesGroups(books);
 
   if (view.kind === 'years') {
     const years = [...new Set(books.map((b) => b.finish.year).filter((y): y is number => y !== null))].sort((a, b) => a - b);
