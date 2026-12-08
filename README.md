@@ -17,3 +17,7 @@ Open http://localhost:3000.
 - `npm test` runs the unit tests; `npm run e2e` runs the Playwright tests.
 
 Deployment: see [docs/deploy.md](docs/deploy.md).
+
+## License
+
+[MIT](LICENSE)
